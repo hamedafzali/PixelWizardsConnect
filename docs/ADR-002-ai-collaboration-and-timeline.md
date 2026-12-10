@@ -283,3 +283,22 @@ This is a structural rule, not a setting.
 - More than eight collaboration/AI feature flags are needed.
 - World-anchored annotation work starts (uses the reserved `Pose`).
 - A concrete overlay abuse is reported against the rules in B3.
+
+## Addendum (Phase 5): viewer hosting
+
+The browser expert viewer is served by the router itself, as static files embedded with `go:embed`
+at `/viewer/`, rather than from a separate site or a CDN.
+
+- **Same origin as `/signal`.** The page connects to `/signal` on its own origin, so there is no
+  cross-origin setup beyond adding that origin to `SIGNAL_ALLOWED_ORIGINS`, which the router already
+  checks for browsers.
+- **One deploy.** The viewer ships in the router binary and image; its version always matches the
+  signaling protocol the router speaks.
+- **Strict CSP.** Because everything is first-party (plain ES modules, no build step, no CDN, no
+  inline script or style), the page is served with `default-src 'none'; script-src 'self';
+  style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self';
+  frame-ancestors 'none'; base-uri 'none'; form-action 'none'`. Peer-provided text (annotation text,
+  bookmark labels) is rendered with `textContent` only.
+- **View-only in this slice.** The browser viewer does not forward mouse, keyboard, clipboard or chat
+  to the host. It can view, annotate, freeze and bookmark, and only when the host advertises the
+  matching Hello `Features` bits.

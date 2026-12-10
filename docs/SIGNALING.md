@@ -8,7 +8,8 @@ implement a client from without reading the Go.
 
 The endpoint does not carry a session. Media and input travel over WebRTC once ICE connects; the
 router never sees them. The HTTP `/register` and `/connect` routes this endpoint replaced were removed in Phase 4
-(P4.10); the router now serves only `/signal` and `/health`.
+(P4.10); the router now serves `/signal`, `/health` and, from Phase 5, the static browser viewer
+under `/viewer/` (see *Browser viewer* below).
 
 ## Transport
 
@@ -187,6 +188,21 @@ what tests assert.
   stops the router at startup.
 - **Every field is attacker-controlled.** The router validates types and sizes before acting
   and closes on anything it does not expect, apart from unknown `type`.
+
+## Browser viewer
+
+From Phase 5 the router also serves the browser expert viewer ("Pro Workbench") as static files
+under `/viewer/` (`/viewer` redirects to `/viewer/`), embedded in the binary. The page opens
+`/signal` on its own origin (`wss://` when the page is `https://`) and is the **joiner**: it sends
+`join`, receives `joined` and the host's `offer`, answers, and trickles candidates, exactly like the
+.NET viewer. It accepts the host's `control` and `media-jpeg` data channels (and an H.264 video
+track when offered).
+
+Because a browser always sends `Origin`, **operators must add the router's public origin to
+`SIGNAL_ALLOWED_ORIGINS`**, for example `SIGNAL_ALLOWED_ORIGINS=https://router.example.org`.
+Without it the upgrade is refused with `403` and the viewer reports that it cannot reach the
+router. Native clients are unaffected. The viewer pages carry a strict Content-Security-Policy
+(own-origin scripts and styles only, no framing) and `Referrer-Policy: no-referrer`.
 
 ## Test vectors
 

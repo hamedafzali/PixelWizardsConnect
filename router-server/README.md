@@ -94,6 +94,19 @@ and `static-auth-secret` set to the same value as `TURN_SECRET`; it then checks 
 HMAC itself, and the router keeps no per-credential state. The secret, usernames and credentials
 are never logged or exposed on `/health`.
 
+### GET /viewer/
+
+The browser expert viewer (static files embedded in the binary; `/viewer` redirects to `/viewer/`).
+It is served from the same origin as `/signal`, so there is nothing else to deploy. Responses carry
+`Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'
+blob: data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none';
+form-action 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+
+A browser always sends an `Origin` header, so **add your public origin to `SIGNAL_ALLOWED_ORIGINS`**
+(for example `SIGNAL_ALLOWED_ORIGINS=https://router.example.org`), or the viewer's connection to
+`/signal` is refused with `403`. When running behind a TLS proxy, the page is then `https://` and
+the viewer uses `wss://` automatically.
+
 ### GET /health
 
 Check server health and status. `hosts` is the number of open `/signal` registrations.

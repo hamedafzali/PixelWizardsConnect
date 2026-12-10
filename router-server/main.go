@@ -157,11 +157,13 @@ func main() {
 }
 
 // newMux builds the router's routes. /register and /connect (the HTTP session routes) were
-// removed in Phase 4; they now fall through to the mux's 404.
+// removed in Phase 4; they now fall through to the mux's 404. The browser viewer is served under /viewer/.
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/signal", handleSignal)
 	mux.HandleFunc("/health", handleHealth)
+	mux.HandleFunc("/viewer", handleViewerRedirect)
+	mux.HandleFunc("/viewer/", handleViewer)
 	return mux
 }
 
