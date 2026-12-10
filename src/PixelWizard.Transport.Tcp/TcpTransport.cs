@@ -68,8 +68,9 @@ namespace PixelWizard.Transport.Tcp
         internal const int MaxConsecutiveHandlerFailures = 5;
 
         /// <summary>
-        /// How long <see cref="ConnectAsync"/> waits for the host to complete the TLS handshake.
-        /// A host listening in plaintext never answers, which used to hang the viewer forever.
+        /// How long <see cref="ConnectAsync"/> waits for the host to complete the TLS handshake
+        /// (a host listening in plaintext never answers, which used to hang the viewer forever),
+        /// and how long <see cref="StartServerAsync"/> waits for a connecting peer to complete it.
         /// </summary>
         internal TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
@@ -156,7 +157,25 @@ namespace PixelWizard.Transport.Tcp
                 {
                     var cert = GetOrCreateSelfSignedCert();
                     var ssl = new SslStream(stream, false);
-                    await ssl.AuthenticateAsServerAsync(cert, false, false);
+                    using var handshakeCts = new CancellationTokenSource(HandshakeTimeout);
+                    try
+                    {
+                        await ssl.AuthenticateAsServerAsync(
+                            new SslServerAuthenticationOptions
+                            {
+                                ServerCertificate = cert,
+                                ClientCertificateRequired = false
+                            }, handshakeCts.Token);
+                    }
+                    catch (OperationCanceledException) when (handshakeCts.IsCancellationRequested)
+                    {
+                        // A peer that connects and never speaks TLS must not hold the host forever.
+                        // Release the stalled socket; the catch below raises Error and Disconnects.
+                        ssl.Dispose();
+                        throw new TlsHandshakeTimeoutException(
+                            $"The connecting peer did not complete the TLS handshake " +
+                            $"within {HandshakeTimeout.TotalSeconds:0.#} s.");
+                    }
                     stream = ssl;
                 }
 
