@@ -49,6 +49,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PixelWizard.Core\PixelWizard.Core.csproj" />
+    <ProjectReference Include="..\..\src\PixelWizard.AI\PixelWizard.AI.csproj" />
     <ProjectReference Include="..\..\src\PixelWizard.Media\PixelWizard.Media.csproj" />
     <ProjectReference Include="..\..\src\PixelWizard.Media.H264\PixelWizard.Media.H264.csproj" />
     <ProjectReference Include="..\..\src\PixelWizard.Session\PixelWizard.Session.csproj" />
