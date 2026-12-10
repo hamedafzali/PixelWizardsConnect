@@ -3,8 +3,15 @@
 Structural definition. This document is the authority for every UI decision across the
 Avalonia desktop client, the browser expert viewer, and the Flutter mobile app.
 
-Status: **draft, pre-implementation.** Values marked *provisional* are placeholders until
-the Phase 4.5 design foundation task settles them.
+Status: **tokens implemented; Phase 5+ component specs are drafts.** The Avalonia client
+carries a first token pass in `avalonia/PixelWizard.AvaloniaClient/Styles/` (`Colors`,
+`Spacing`, `Typography`, `Radius`, `Buttons`, `Inputs`), exposed as flat resource keys such as
+`Brush.Primary`, `Brush.Error`, `Brush.Warning`, `Brush.Success`, `Space.*`, `FontSize.*`,
+`Radius.*`. The three-tier semantic names in §2–§3 (`color.*`, `space.*`) and the generated
+`design/tokens.json` pipeline are the target; until that lands, specs below name the semantic
+token and, where one exists, the current Avalonia key in parentheses. Values marked
+*provisional* remain open. Specs for the Phase 5/6/7 components in §6a and §6b are drafts and
+change with the phase work they belong to (see `docs/ADR-002-ai-collaboration-and-timeline.md`).
 
 ---
 
@@ -30,9 +37,13 @@ defence. Never optimise them for reduced friction. Friction is the feature.
 product. A spinner and a shrug is the competitor baseline; beating it is cheap and
 differentiating. Every failure state names what happened, what it means, and what to try.
 
-**P5 — Follow convention, do not innovate.** Jakob's Law: people spend most of their time in
-other products and expect yours to work like those. Match TeamViewer/AnyDesk pairing and
-session-bar conventions. Novelty in this category is a cost, not a feature.
+**P5 — Convention where trust is at stake; invention where collaboration happens.**
+Jakob's Law still governs every trust surface: pairing, consent, the viewing badge, the
+session bar, and stop/disconnect follow TeamViewer/AnyDesk conventions exactly, because people
+judge "is this safe?" by whether it looks like the products they already know. Novelty there is
+a cost, not a feature. Annotation, freeze-frame, bookmarks, the session timeline and the AI
+copilot are where the product differentiates, and they may invent freely, provided they never
+touch, imitate, cover or restyle a trust surface.
 
 **P6 — Design for the field, not the desk.** One-handed, phone held up, direct sunlight,
 gloves, noise, weak signal. Nothing about this can be evaluated sitting at a desk.
@@ -184,14 +195,262 @@ from it independently would match.
 | **Consent dialog** | ✓ | — | ✓ | See §7. Own spec, not a modal variant |
 | **Viewing badge** | ✓ | — | ✓ | Always-on-top, non-dismissable while active |
 | Status pill | ✓ | ✓ | ✓ | Connected / connecting / degraded / failed |
-| Session toolbar | ✓ | ✓ | ✓ | Follows TeamViewer/AnyDesk convention (P5) |
+| Session toolbar | ✓ | ✓ | ✓ | Follows TeamViewer/AnyDesk convention (P5, trust surface) |
 | Error panel | ✓ | ✓ | ✓ | What happened / what it means / what to do |
-| Annotation toolbar | — | ✓ | ✓ | Phase 5 |
-| Freeze-frame control | — | ✓ | ✓ | Phase 5 |
-| Camera viewfinder | — | — | ✓ | Phase 6 |
+| Annotation toolbar | ✓ | ✓ | ✓ | Phase 5. Pro Workbench. Spec §6b.1 |
+| **Host annotation overlay** | ✓ | — | — | Phase 5. Calm Helper. Safety-adjacent. Spec §6b.2 |
+| Freeze-frame control | ✓ | ✓ | ✓ | Phase 5. Both peers show state. Spec §6b.3 |
+| Bookmarks | ✓ | ✓ | — | Phase 5. Spec §6b.4 |
+| Session timeline pane | ✓ | ✓ | — | Phase 5. Pro Workbench. Spec §6b.5 |
+| AI copilot panel | ✓ | ✓ | — | Phase 6. Pro Workbench only. Spec §6b.6 |
+| **AI consent step** | ✓ | — | — | Phase 6. Host modal. Own spec in §7, not a modal variant |
+| Camera viewfinder | — | — | ✓ | Phase 8 |
 
 **Every component spec states:** name, variants, states, min dimensions, tokens used,
 keyboard behaviour, screen-reader label, and what it does at the smallest supported size.
+
+---
+
+## 6a. Role modes
+
+P2 made concrete. The two roles get **separate interfaces chosen by role, not a toggle or a
+"simple/advanced" switch**. A role is determined by what the person is doing in the session
+(hosting vs viewing), never by a preference, so a helped person can never land in the expert
+UI and an expert cannot accidentally weaken what the host sees.
+
+| | **Calm Helper** (host, the person being helped) | **Pro Workbench** (expert; desktop viewer and browser viewer) |
+|---|---|---|
+| Goal | Feel safe, understand what is happening, stay in control | Diagnose fast, show the person where to look, keep a record |
+| Language | Plain words, no jargon, `font.size.3` minimum (`FontSize.Md` or larger) | Terse labels, technical terms allowed, `font.size.2` body |
+| Density | Low. One decision per screen. Few controls | High. Panels, toolbars, timeline, side-by-side |
+| Targets | 56x56 on touch hosts; 44x44 minimum on desktop; primary actions larger | 32x32 minimum on desktop with pointer; 44x44 on touch |
+| Shortcuts | None required. Everything reachable by pointer; keyboard Tab order always works | Single-key shortcuts for tools, freeze, bookmark (see §6b); discoverable in a shortcut sheet (`?`) |
+| Always visible | Viewing badge, **Stop sharing** (always one action away, never hidden in a menu) | Connection status pill, session timer, consent state (screen share, input control, AI) |
+| Sees what the other side does | Viewing badge; "Helper is drawing" indicator while annotations are visible; "AI assistant is on" indicator while AI consent is active | Whether the host has hidden annotations; whether the host has revoked AI; frozen state |
+| Can do in one action | Stop sharing; hide or clear all annotations; revoke AI | Pick a tool; freeze; add bookmark; copy suggestion text locally |
+| Never offered | Technical settings, bitrate, codec, timeline filters, anything that changes what the expert can see beyond stop/hide/revoke | Anything that changes host-side consent, approves on behalf of the host, or reaches the host's input without the consent path |
+
+### Indicators the host always sees (Calm Helper)
+
+All three live in or attached to the viewing-badge area and follow §7 badge rules where
+applicable. None can be dismissed by the remote side.
+
+| Indicator | Shown when | Text (plain language, `font.size.3`) | Notes |
+|---|---|---|---|
+| Viewing badge | A viewer is connected, always | "{Name} is viewing your screen" | Reserved session-active color (§3). Existing §7 rules. Never covered by annotations |
+| Helper is drawing | Remote annotations are currently visible or arriving | "{Name} is drawing on your screen" with a **Hide** action | Icon plus text, not color alone. Hide is one action; see §6b.2 |
+| AI assistant is on | AI consent is active for this session | "An AI assistant is helping {Name}. Sent: {scopes}" with a **Turn off** action | Revoke is one action, takes effect immediately (ADR-002). Absent entirely when AI is off |
+
+Accessibility for the indicators: each is a labelled region announced politely when it
+appears (`aria-live=polite` on the browser; the platform equivalent on Avalonia/Flutter); the
+Hide, Turn off and Stop sharing actions are real buttons with visible text labels, reachable
+in the first Tab cycle of the session surface.
+
+### Pro Workbench layout
+
+Primary region is the remote screen. Annotation toolbar docks at an edge; timeline and copilot
+are collapsible side panes (collapsed by default on small windows; the remote screen always
+wins space). Keyboard shortcuts are global within the viewer except while a text field has
+focus. Smallest supported window: toolbar collapses to icon-only, panes become tabs.
+
+---
+
+## 6b. Collaboration components (Phase 5-7, drafts)
+
+Convention (P5) does not constrain these, but the safety rules do: nothing here may overlap,
+imitate or restyle the consent dialog, the viewing badge or the session bar. **Nothing in this
+section can generate input on the remote machine. Annotations are visual only, and no AI
+output is ever wired to input, clipboard sync or any action on the remote machine.**
+Protocol and semantics are in `docs/ADR-002-ai-collaboration-and-timeline.md` and
+`docs/PROTOCOL.md`; this section covers only appearance and behaviour.
+
+### 6b.1 Annotation toolbar (Phase 5, Pro Workbench)
+
+Variants: docked vertical (desktop/browser, default), docked horizontal, collapsed icon-only.
+Not shown to the host; the host has the overlay controls in §6b.2.
+
+| Group | Contents |
+|---|---|
+| Tools | **Stroke** (freehand, `P`), **Arrow** (`A`), **Rectangle** (`R`), **Ellipse** (`E`), **Text** (`T`, label, max **120 characters**, counter shown from 100), **Laser** (`L`, ephemeral pointer, hold to show, never stored) |
+| Color | Small fixed palette (indexed, 6 colors; chosen to stay distinguishable from the reserved session-active color). Keys `1`-`6` |
+| Width | Three widths (thin/medium/thick). `[` and `]` step down/up |
+| Edit | **Undo** (`Ctrl/Cmd+Z`) removes the last annotation this author added; **Clear all** (`Shift+Delete`, with a confirm because it is broadcast to the host); **Delete** removes the selected annotation |
+| Mode | `Esc` returns to the pointer tool, and never ends the session |
+| Related | Freeze (`F`, §6b.3) and Bookmark (`B`, §6b.4) are adjacent in the same toolbar but are separate controls |
+
+- States: *default*, *tool active* (filled, plus a text label in the status line), *disabled*
+  (host has not advertised annotations, or session not yet approved; tooltip says why: "Waiting
+  for the other person to approve" / "The other side does not support drawing"), *host hidden*
+  (host chose to hide annotations; tools stay usable but a persistent notice says "Hidden on the
+  other screen", and new marks are not drawn there until the host shows them again), *frame
+  aged out* (notice: "Showing on live screen; the frozen picture is no longer available").
+- Empty state: no annotations yet, toolbar visible with the pointer tool active, no message.
+- Error state: a send failure shows an inline error with retry; the mark is kept locally and
+  flagged "not delivered".
+- Text tool: UTF-8, max 120 characters, single style (no font choices); the counter turns
+  `Brush.Warning` at 110 and blocks input at 120.
+- Accessibility: roving-tabindex toolbar (`role="toolbar"`, arrow keys move, Tab leaves). Every
+  tool is a button with an accessible name and its shortcut in the label (for example "Arrow,
+  shortcut A"); tool state exposed as pressed. 3:1 contrast on icon boundaries; focus ring visible
+  on every button (§8). Shortcuts are single keys and are **off while a text field has focus**
+  (WCAG 2.1.4: the shortcut sheet lists them, and a setting turns single-key shortcuts off).
+  Drawing itself needs a pointer; the keyboard-only equivalent is the Text tool placed at the
+  last cursor position, and Arrow/Rect placed by arrow keys with Enter to commit.
+- Min size: 32x32 buttons (pointer), 44x44 on touch. Tokens: `Brush.Toolbar.Bg`,
+  `Brush.Toolbar.Surface`, `Brush.Toolbar.Hover`, `Brush.Toolbar.Text`, `Radius.Md`.
+
+### 6b.2 Host annotation overlay (Phase 5, Calm Helper)
+
+Annotations are drawn on the host's real screen. A remote party could use that to fake a
+dialog or a "click here" prompt, so the overlay is a **safety-adjacent component** and its
+rules are not negotiable without deliberate review (same bar as §7).
+
+Rules:
+1. **Visibly framed and tinted as remote.** A thin frame in a dedicated annotation color around
+   the shared screen area, and every mark is drawn with a consistent tint or outline, with a
+   label "Drawn by {Name}" attached to the overlay. This color is distinct from the reserved
+   session-active color and from status colors.
+2. **Never covers or obscures the viewing badge or any consent UI.** The overlay window sits
+   *below* the badge and the consent dialog in z-order, and marks are clipped away from the
+   badge area. If a mark would fall under either, it is not rendered there.
+3. **No system-looking chrome.** Marks are only the six primitives (stroke, arrow, rectangle,
+   ellipse, text label, laser). No images, no arbitrary fonts, no filled opaque panels that
+   could imitate a dialog. Text labels use **one fixed annotation style** (fixed font, size
+   and colors), chosen so it cannot be mistaken for OS or app text; text is capped at 120
+   characters and never interpreted as markup or links.
+4. **Click-through.** The overlay never captures input and never generates input. Pointer and
+   keyboard events pass to the windows underneath; it has no focus.
+5. **One-action hide or clear.** A **Hide drawings** control (and **Clear drawings**) is always
+   visible next to the "Helper is drawing" indicator (§6a), reachable by keyboard, and takes
+   effect at once on the host's screen. Hide is reversible by the host; the remote side only
+   sees that the host has hidden them.
+6. **Dropped before approval and after stop/revoke**, exactly as input is: no overlay is
+   created and no annotation is stored before the host approves; stop/revoke removes all marks.
+7. Laser pointer is ephemeral: drawn while held, gone on release, never stored.
+
+States: *none* (no overlay, no indicator), *visible* (frame, tint, label, indicator), *hidden by
+host* (no marks, a small "Drawings hidden. Show" control remains), *frame aged out* (host
+sees marks on the live screen with a notice: "Drawn on the live screen"), *error* (a malformed
+annotation is ignored, logged to the timeline as an error, nothing shown).
+
+Accessibility: the overlay is decorative to the OS accessibility tree except its label and the
+Hide/Clear controls, which are labelled buttons; the "{Name} is drawing" notice is announced
+politely and never steals focus. Contrast: marks are outlined (light halo on a dark stroke)
+so they stay visible on any background without relying on color alone. Respects reduced
+motion: no animated fade for laser trails.
+
+### 6b.3 Freeze-frame control (Phase 5)
+
+Two distinct modes, labelled differently so nobody confuses them:
+
+| Mode | What it does | Protocol | Who sees it |
+|---|---|---|---|
+| **Pause my view** (local freeze) | The viewer pauses its own picture. Video keeps flowing underneath | None | Only the person who pressed it |
+| **Freeze for both** (shared freeze) | Both peers show the **same frame** until unfrozen. Video keeps flowing underneath so unfreeze is instant | `FreezeFrame`, either side may request | Both |
+
+- Shortcut: `F` toggles the viewer's shared freeze; `Shift+F` toggles local-only pause.
+- **Clear frozen state on both peers:** a banner at the edge of the remote-screen region reads
+  "Frozen for both ({Name} froze this)" or "Paused (only you)", with the matching icon and a
+  visible **Resume** button. Never signalled by color alone. On the host, the banner follows
+  Calm Helper rules (plain words, large Resume, `font.size.3`), and the host may always
+  resume, because a frozen screen must never block the host's own ability to see what is
+  happening. On the host, a freeze must never hide the viewing badge or "Stop sharing".
+- States: *live*, *frozen (shared)*, *paused (local)*, *pending* (request sent, awaiting the
+  other side; times out to *live* with a message), *disabled* (peer did not advertise freeze;
+  only local pause offered), *aged out* (the host no longer holds the frame; message
+  "Couldn't freeze the same picture. Showing live").
+- Accessibility: the freeze button is a toggle button with pressed state and an accessible
+  name that changes ("Freeze for both" / "Resume"); state changes announced politely;
+  reduced motion respected (no flash on freeze).
+- Min size 44x44 on touch hosts. Tokens: `Brush.Info` family for the banner, `Brush.Warning` when
+  pending.
+
+### 6b.4 Bookmarks (Phase 5)
+
+- **Add with one key:** `B` (Pro Workbench), or one visible button. Adds at the current frame
+  (or the frozen frame when frozen). No dialog blocks the add; the label field opens inline
+  afterwards and may be left empty.
+- Fields: **label** max 80 characters, **note** max 2000 characters (treated as personal
+  data; see ADR-002 sensitivity), optional tags (local-only in this revision; not sent to the other peer). Counters on both fields.
+- Thumbnail: rendered locally by each peer from its own frame buffer, never sent over the wire.
+- **List:** newest first or by time, each row shows thumbnail, label, time offset, author role
+  (icon plus text). **Jump:** Enter or click seeks the timeline pane to the event and shows the
+  frame reference (it does not rewind the live stream). Edit and remove are available to the
+  author only (the receiving peer enforces this; ADR-002 B3).
+- Shown **inline in the timeline** (§6b.5) and on both peers (add/update/remove mirrored).
+- States: *empty* ("No bookmarks yet. Press B to mark this moment."), *loading* (thumbnails
+  fill in; placeholder swatch), *error* (a send failure keeps the bookmark local with a
+  "not shared yet" tag and a retry), *thumbnail unavailable* (frame aged out; placeholder with
+  the text label), *disabled* (before approval, or peer lacks the feature).
+- Accessibility: the list is a labelled listbox; each row's accessible name is "Bookmark:
+  {label}, {time}, by {role}"; add confirmation is announced politely; fully keyboard operable
+  including edit and remove (Delete with confirm).
+- Host (Calm Helper): sees a small plain notice "{Name} marked this moment" and has no
+  bookmark controls; bookmark detail is available on request, not pushed.
+
+### 6b.5 Session timeline pane (Phase 5, Pro Workbench)
+
+An append-only, read-only list of what happened in this session on this peer, newest at the
+bottom, auto-scrolling unless the user scrolled up.
+
+- **Event list:** each row has time offset (and absolute time on hover), a kind icon plus text,
+  source (Host, Viewer, System, AI), a severity marker, and a short summary. Sensitive text
+  is shown masked until revealed locally.
+- **Filters:** by **kind** (lifecycle, consent, transport, errors, input control, annotation,
+  freeze, bookmark, AI, chat) and by **severity** (Info, Warning, Error). Multi-select; filter
+  state shown as chips with a clear-all. A one-key toggle `E` shows **errors only**.
+- **Bookmarks inline:** bookmark rows are visually distinct (icon, label in bold) and are
+  jump targets.
+- **Errors visible:** an Error-severity event is never filtered out silently: when a filter hides
+  errors, the pane header shows "{N} errors hidden" as a button that reveals them. Handler and
+  transport errors appear here instead of only in debug output. Errors use `Brush.Error`
+  plus an icon, never color alone.
+- States: *empty* ("Nothing has happened yet. Events appear as the session goes on."),
+  *loading* (when a saved session is opened: skeleton rows), *error* (the log file could not be
+  written: a persistent banner, "This session isn't being saved", the live list keeps working),
+  *no matches* (a filter matches nothing: "No events match. Clear filters").
+- Accessibility: list is a `role="log"` region for new events with polite announcements
+  **throttled** (never read every transport event; Warning and Error announce, Info does
+  not); arrow keys move between rows, Enter on a bookmark jumps, `Ctrl/Cmd+F` focuses a text
+  filter; row contrast 4.5:1; severity has text and icon.
+- Host side: Calm Helper does not get this pane by default. The host can see **what was sent to
+  the AI** (§6b.6) and the consent history, in plain words, from the same surface as the
+  indicator, never an expert-style event list.
+
+### 6b.6 AI copilot panel (Phase 6, Pro Workbench only)
+
+Never shown to the host and never rendered in Calm Helper. It exists only on the expert's
+side. It is **off by default** and does nothing until the expert enables it **and** the host
+has granted AI consent (§7, AI consent step).
+
+- **Every item is labelled AI-generated.** Each suggestion, summary or note carries a visible
+  "AI-generated" label with an icon, repeated on each item (not once per panel), so a copied
+  or screenshotted item still reads as AI output. Text-only, plain visual style that cannot
+  be mistaken for a human message or a system notice.
+- **Suggestions are text.** A suggestion is a sentence or a short step list for the *human
+  expert to read*. Any command text is shown as read-only text.
+- **No buttons that act on the remote machine.** There is no "Run", "Apply", "Type this" or
+  "Send to host" control, and no AI output type can represent mouse, keyboard or clipboard
+  action. **Copy to local clipboard is allowed** ("Copy text", copies to the expert's own
+  clipboard only, never synced to the host).
+- **Shows consent state and scopes** at the top of the panel at all times: one of
+  *Off*, *Waiting for the other person's permission*, *Allowed: {scopes}*, *Declined*,
+  *Turned off by the other person*. The scopes are listed as the same plain sentences the host
+  saw (see §7), and the provider (local or cloud, and destination).
+- Footer: "Suggestions can be wrong. Check before you act." (`font.size.2`.)
+- States: *off* (explains what enabling does, with an **Enable** button that only *requests*
+  consent), *waiting*, *granted-idle* ("Ready. No suggestions yet"), *working*
+  (skeleton item, cancelable), *error* (provider unreachable, quota or timeout; plain cause and
+  retry; the session itself is unaffected), *declined* or *revoked* (panel clears, shows
+  who stopped it and when, and sends nothing), *disabled* (feature not advertised by the other
+  peer).
+- On revoke the panel stops immediately, drops any queued context, and keeps already-shown
+  items visible and labelled so the expert's record is not rewritten.
+- Post-session summary: shown to the expert, labelled AI-generated, saved locally, and
+  offered to the host as text which the host may decline.
+- Accessibility: panel is a labelled `region`; new items announced politely; the
+  AI-generated label is real text in the accessible name of each item ("AI-generated
+  suggestion: ..."); fully keyboard operable; contrast 4.5:1; never color alone.
 
 ---
 
@@ -208,11 +467,44 @@ These have stricter rules than the rest of the product and change only with deli
 - Never auto-dismiss, never time out into acceptance
 - Never reduce friction here to improve conversion
 
+### AI consent step (Phase 6, host)
+
+A separate modal on the host. It appears only **after** screen-share consent has been
+granted and is **never combined with, merged into, or shown alongside** that dialog. It is
+a safety control under P3: friction is the feature.
+
+- **Separate and after.** Screen-share approval must already have happened. The AI request
+  is never a second checkbox on the first dialog, and a refusal of AI never affects the session.
+- **Default focus is "Don't allow".** Enter does not grant. Escape and the window close
+  button both **deny**.
+- **Names where text goes:** the provider kind (**local on the helper's computer** or
+  **cloud**), and, for cloud, the destination host name, in plain words. Changing provider
+  mid-session requires a new consent.
+- **Scopes as plain sentences,** each independently choosable and off until ticked:
+  "Let the AI see a redacted list of what happens in this session" (`Timeline`) and
+  "Let the AI read the words on your screen, with personal details removed on your computer
+  first" (`ScreenText`).
+- **States what will never be sent:** "Pictures of your screen are never sent to the AI." and
+  "Your mouse and keyboard are never sent, and the AI can never control your computer."
+- **Per session, no remember option.** There is no "don't ask again", no "always allow", and
+  no pre-ticked scope. Consent ends when the session ends.
+- **Revocable in one action from the viewing badge** ("Turn off AI assistant"), effective
+  immediately; the "AI assistant is on" indicator (§6a) is present for as long as consent is
+  active.
+- Text at `font.size.3` minimum, plain language, never auto-dismisses, never times out into
+  acceptance, same visual family as the consent dialog, with the AI request clearly titled so
+  it cannot be mistaken for it.
+- Accessibility: modal focus trap, labelled title and description, the scopes are labelled
+  checkboxes, the focus-first control is the **Don't allow** button, screen reader reads the
+  provider kind and destination before the scopes.
+
 ### Viewing badge
 - Visible whenever a viewer is connected, without exception
 - Always-on-top, not dismissable, not minimisable while the session is active
 - Uses the reserved session-active color (§3)
 - States what is being shared and by whom
+- Annotations, freeze banners and every Phase 5-7 overlay are drawn **below** it and never cover it (§6b.2)
+- Hosts the one-action controls for **Hide drawings** and **Turn off AI assistant** (§6a)
 
 ### Certificate mismatch
 - Distinct from "host offline" — opposite user responses
@@ -239,13 +531,14 @@ WCAG 2.2 AA, non-negotiable, EU-relevant for a commercial product.
 
 | Phase | UI work |
 |---|---|
-| **2** (current) | Structural only. Split the 884-line XAML into per-mode controls. **Consolidate hardcoded colors and spacing into one `ResourceDictionary` while splitting** — provisional values, but one file to swap later instead of six to hunt through. No visual redesign: you would be polishing screens the design phase may delete. |
+| **2** (done; manual check pending) | Structural only. Split the 884-line XAML into per-mode controls. **Consolidate hardcoded colors and spacing into one `ResourceDictionary` while splitting** — provisional values, but one file to swap later instead of six to hunt through. No visual redesign: you would be polishing screens the design phase may delete. |
 | **4.5** *(new, ~2–3 wk)* | **Design foundation.** Competitive teardown (TeamViewer, AnyDesk, RustDesk, TeamViewer Pilot, Vuforia Chalk, Help Lightning). Settle the provisional values in this document. Build `tokens.json` + the Style Dictionary pipeline + the Avalonia custom format. Wireframe the four core flows: pair, consent, active session, connection failure. Deliberate review of §7 as a safety control. Write `docs/DESIGN-PRINCIPLES.md`. |
-| **5** | Browser expert client is the first surface built on the system. Annotation toolbar and freeze-frame specs added to the catalog. |
-| **6** | **Explicit mobile design pass.** Phone AR assist is not the desktop UI scaled down — different user, posture, and failure modes. Material 3 `ThemeData` fed *from* tokens, not bypassed. Apple HIG + Material 3 conventions for store review. |
-| **7** | Field validation. Test with five non-technical users on real phones in real conditions (Nielsen: five users surface ~85% of usability problems). Sunlight, gloves, weak signal. |
+| **5** | Browser expert client is the first surface built on the system. Collaboration core: annotation toolbar, host annotation overlay, freeze-frame, bookmarks and session timeline pane (§6b.1-§6b.5). Calm Helper basics needed by these may be pulled forward. |
+| **6** (AI copilot) | AI copilot panel and the separate host AI consent step (§6b.6, §7). Opt-in, off by default. |
+| **7** (role UX) | Role-tailored UX (Calm Helper / Pro Workbench polish, §6a), accessibility pass, field polish. Field validation: test with five non-technical users on real phones in real conditions (Nielsen: five users surface ~85% of usability problems). Sunlight, gloves, weak signal. |
+| **8** (mobile) | **Explicit mobile design pass.** Phone AR assist is not the desktop UI scaled down — different user, posture, and failure modes. Material 3 `ThemeData` fed *from* tokens, not bypassed. Apple HIG + Material 3 conventions for store review. |
 
-Phase 4.5 sits after WebRTC works and before the browser expert client, because Phase 5 is
+Phase 4.5 (design foundation) is not a numbered phase in `docs/ADR-002-ai-collaboration-and-timeline.md`; its work is folded into Phases 5 and 7, and the token pass already in `Styles/` is its first result. The original reasoning: it sits after WebRTC works and before the browser expert client, because Phase 5 is
 the first genuinely new UX surface and the foundation must exist before it, not after.
 
 ---
@@ -259,6 +552,6 @@ the first genuinely new UX surface and the foundation must exist before it, not 
 | [Style Dictionary](https://styledictionary.com) | Token pipeline. See the built-in Flutter example |
 | NN/g 10 usability heuristics | The checklist to evaluate any screen against |
 | [Laws of UX](https://lawsofux.com) | Jakob's, Fitts's, Hick's |
-| Apple HIG / Material Design 3 | Platform conventions for Phase 6. Non-negotiable for store review |
+| Apple HIG / Material Design 3 | Platform conventions for Phase 8 (mobile). Non-negotiable for store review |
 | Apple HIG (AR) / Google ARCore design guidelines | Instructing phone movement, tracking-init states, graceful failure on featureless surfaces |
 | WCAG 2.2 AA | Accessibility floor |
