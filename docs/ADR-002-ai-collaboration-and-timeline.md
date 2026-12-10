@@ -302,3 +302,29 @@ at `/viewer/`, rather than from a separate site or a CDN.
 - **View-only in this slice.** The browser viewer does not forward mouse, keyboard, clipboard or chat
   to the host. It can view, annotate, freeze and bookmark, and only when the host advertises the
   matching Hello `Features` bits.
+
+## Addendum (Phase 6): copilot decisions
+
+Recorded when Phase 6 started. These close or narrow the open questions above.
+
+- **Consent state machine.** `PixelWizard.Core.Ai.AiConsent`, the same class on both peers:
+  Off → Requested → Granted or Off; any state → Off on revoke or session start/end. One open request
+  at a time. A new request while granted (for example another provider) ends the grant first. Every
+  exit from Granted cancels a token so in-flight model calls stop at once. Nothing is remembered.
+- **Scopes in Phase 6.** Only `Timeline` can be granted. `ScreenText` stays on the wire but is never
+  granted, because it needs on-host text extraction that does not exist yet; adding it needs its own
+  review. Raw pixels remain out of scope.
+- **What the host sends.** Built only from the host's own timeline: `Secret` events are never sent;
+  `Personal` events contribute their kind and time only; `Public` events contribute kind, time and
+  message. AI events are never fed back. The result then passes the host pattern redactor
+  (`PatternAiContextRedactor`), which fails closed. The host logs the exact text it sent.
+- **Provider kind.** The viewer classifies its configured endpoint: a loopback host is `Local`;
+  anything else, including another machine on the LAN, is `Cloud` and the consent prompt shows its
+  host name. The host cannot verify this, so the prompt says "Your helper says…".
+- **Summary to the host (closes the first open question).** Never by default. The expert must press
+  "Share summary with host", which sends `AiSummaryOffer` (114, viewer to host). The host then sees a
+  notice and must choose to open it. 114 is new in the reserved 110-119 range.
+- **Shared markers.** `TimelineMarker` (101) is a short text marker either peer adds; both peers log
+  it with the same id. Bookmarks keep using `BookmarkOp` (100) and are logged on both peers when applied.
+- **Host visibility (closes the last open question).** The host sees the "AI assistant is on" state
+  and a running count of context sends during the session; the detailed log is on its timeline.
