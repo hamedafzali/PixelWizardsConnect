@@ -56,7 +56,8 @@ export class Reader {
 
 /** Hello / HelloAck: 4 bytes, plus the optional 5th Features byte. Reserved Features bits 4-7 are ignored. */
 export function encodeHello({ protocolVersion = PROTOCOL_VERSION, role = PeerRole.Full, codecs, maxConcurrentStreams = 1, features = 0 }) {
-  const out = new Uint8Array(features === undefined || features === null ? 4 : 5);
+  // The Features byte is written only when non-zero after masking (matches the C# encoder).
+  const out = new Uint8Array(features === undefined || features === null || (features & 0x0f) === 0 ? 4 : 5);
   out[0] = protocolVersion;
   out[1] = role;
   out[2] = codecs;

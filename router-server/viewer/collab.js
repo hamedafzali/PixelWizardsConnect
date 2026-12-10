@@ -34,6 +34,17 @@ function checkId(id) {
   if (!(id instanceof Uint8Array) || id.length !== ID_BYTES) throw new RangeError('id must be 16 bytes');
 }
 
+function readRef(r, allowZero = false) {
+  const ref = readFrameRef(r);
+  const zero = ref.streamId === 0 && ref.refKind === 0 && ref.value === 0;
+  if (ref.refKind !== 1 && ref.refKind !== 2 && !(allowZero && zero)) throw new ProtocolError('unknown FrameRef kind');
+  return ref;
+}
+
+function noTrailing(r) {
+  if (r.remaining !== 0) throw new ProtocolError('trailing bytes');
+}
+
 function decodeText(bytes, maxBytes, maxChars, what) {
   if (bytes.length > maxBytes) throw new ProtocolError(`${what} too long`);
   let text;
@@ -117,15 +128,15 @@ export function encodeAnnotationOp(a) {
 export function decodeAnnotationOp(data) {
   const r = new Reader(data);
   const op = r.u8();
-  if (op === AnnotationOpKind.ClearAll) return { op };
+  if (op === AnnotationOpKind.ClearAll) { noTrailing(r); return { op }; }
   if (op !== AnnotationOpKind.Add && op !== AnnotationOpKind.Update && op !== AnnotationOpKind.Remove) {
     throw new ProtocolError('unknown annotation op');
   }
   const id = r.take(ID_BYTES).slice();
-  if (op === AnnotationOpKind.Remove) return { op, id };
+  if (op === AnnotationOpKind.Remove) { noTrailing(r); return { op, id }; }
   const authorRole = r.u8();
   if (authorRole !== AuthorRole.Host && authorRole !== AuthorRole.Viewer) throw new ProtocolError('bad authorRole');
-  const frameRef = readFrameRef(r);
+  const frameRef = readRef(r);
   const shape = r.u8();
   if (shape < Shape.Stroke || shape > Shape.Laser) throw new ProtocolError('unknown shape');
   const colorIndex = r.u8();
@@ -149,6 +160,7 @@ export function decodeAnnotationOp(data) {
   if (shape === Shape.Text && pointCount !== 1) throw new ProtocolError('text needs one anchor');
   if (shape === Shape.Laser && pointCount < 1) throw new ProtocolError('laser needs a point');
   if (shape !== Shape.Text && textLen !== 0) throw new ProtocolError('text on a non-text shape');
+  noTrailing(r);
   return { op, id, authorRole, frameRef, shape, colorIndex, widthPx, flags, points, text };
 }
 
@@ -166,11 +178,11 @@ export function encodeFreezeFrame({ state, frameRef, initiatorRole }) {
 }
 
 export function decodeFreezeFrame(data) {
-  if (data.length < 8) throw new ProtocolError('FreezeFrame shorter than 8 bytes');
+  if (data.length !== 8) throw new ProtocolError('FreezeFrame is not 8 bytes');
   const r = new Reader(data);
   const state = r.u8();
   if (state !== 0 && state !== 1) throw new ProtocolError('bad freeze state');
-  const frameRef = readFrameRef(r);
+  const frameRef = readRef(r, state === 0);
   const initiatorRole = r.u8();
   if (initiatorRole !== AuthorRole.Host && initiatorRole !== AuthorRole.Viewer) throw new ProtocolError('bad initiatorRole');
   return { state, frameRef: state === 1 ? frameRef : null, initiatorRole };
@@ -214,8 +226,8 @@ export function decodeBookmarkOp(data) {
     throw new ProtocolError('unknown bookmark op');
   }
   const id = r.take(ID_BYTES).slice();
-  if (op === BookmarkOpKind.Remove) return { op, id };
-  const frameRef = readFrameRef(r);
+  if (op === BookmarkOpKind.Remove) { noTrailing(r); return { op, id }; }
+  const frameRef = readRef(r);
   const authorRole = r.u8();
   if (authorRole !== AuthorRole.Host && authorRole !== AuthorRole.Viewer) throw new ProtocolError('bad authorRole');
   const utcTicks = r.i64();
@@ -225,5 +237,6 @@ export function decodeBookmarkOp(data) {
   const noteLen = r.u16();
   if (noteLen > r.remaining) throw new ProtocolError('note overruns the buffer');
   const note = decodeText(r.take(noteLen), MAX_NOTE_BYTES, MAX_NOTE_CHARS, 'bookmark note');
+  noTrailing(r);
   return { op, id, frameRef, authorRole, utcTicks, label, note };
 }
