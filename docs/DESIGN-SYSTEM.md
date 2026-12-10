@@ -272,7 +272,7 @@ Not shown to the host; the host has the overlay controls in §6b.2.
 | Group | Contents |
 |---|---|
 | Tools | **Stroke** (freehand, `P`), **Arrow** (`A`), **Rectangle** (`R`), **Ellipse** (`E`), **Text** (`T`, label, max **120 characters**, counter shown from 100), **Laser** (`L`, ephemeral pointer, hold to show, never stored) |
-| Color | Small fixed palette (indexed, 6 colors; chosen to stay distinguishable from the reserved session-active color). Keys `1`-`6` |
+| Color | Fixed palette, indexed on the wire (`colorIndex` 0-5): 0 orange `#F97316`, 1 cyan `#06B6D4`, 2 magenta `#D946EF`, 3 yellow `#EAB308`, 4 lime `#84CC16`, 5 white `#FFFFFF`. None is the reserved session-active red; marks get a dark halo so they read on any frame. Every client renders index N with the same color. Keys `1`-`6` |
 | Width | Three widths (thin/medium/thick). `[` and `]` step down/up |
 | Edit | **Undo** (`Ctrl/Cmd+Z`) removes the last annotation this author added; **Clear all** (`Shift+Delete`, with a confirm because it is broadcast to the host); **Delete** removes the selected annotation |
 | Mode | `Esc` returns to the pointer tool, and never ends the session |

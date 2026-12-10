@@ -9,10 +9,11 @@ namespace PixelWizard.AvaloniaClient.Overlay;
 /// </summary>
 public static class AnnotationPalette
 {
-    // ARGB, Radix scale 9 values: orange, pink, purple, yellow, lime, sky.
+    // ARGB. Must match the wire palette in DESIGN-SYSTEM 6b.1 and router-server/viewer/tokens.css (--ann-0..5):
+    // orange, cyan, magenta, yellow, lime, white. The index travels on the wire, so both peers must agree.
     public static readonly uint[] Colors =
     {
-        0xFFF76B15, 0xFFD6409F, 0xFF8E4EC6, 0xFFFFE629, 0xFFBDEE63, 0xFF7CE2FE,
+        0xFFF97316, 0xFF06B6D4, 0xFFD946EF, 0xFFEAB308, 0xFF84CC16, 0xFFFFFFFF,
     };
 
     public static uint ColorFor(byte index) => Colors[index % CollaborationLimits.PaletteSize];
