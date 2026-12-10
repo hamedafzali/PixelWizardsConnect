@@ -80,12 +80,18 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         });
         ScanNetworkCommand    = ReactiveCommand.Create(ToggleScan);
 
+        // The AI copilot panel. Its only door to this computer is the local clipboard write.
+        Ai = new CopilotPanelViewModel(_settings, text => _shell.WriteClipboard(text));
+
         if (!string.IsNullOrWhiteSpace(_settings.LastRouterAddress))
             RouterAddress = _settings.LastRouterAddress;
         SyncRecentHosts();
 
         StartMetricsTimer();
     }
+
+    /// <summary>The expert's AI copilot panel (off until enabled; never part of the host's UI).</summary>
+    public CopilotPanelViewModel Ai { get; }
 
     // ── Connect form ──────────────────────────────────────────────────────────
 
@@ -397,6 +403,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         // class comment).
         var session = new ViewerSession(transportFactory, _ourHello, sessionSecret);
         _keysDown.Clear();
+        Ai.Attach(new ViewerSessionAiAdapter(session));
         // A failure to connect (refused, unreachable, TLS handshake timeout, certificate) is
         // raised on Error just before the transport disconnects, while the session is not yet
         // connected -- so the Error handler below would drop it and the user would only see
@@ -464,6 +471,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
                 IsConnecting = false;
                 _shell.ShowLiveScreen();
                 _shell.Status = "Connected";
+                Ai.Refresh();
                 // Recent hosts fill the direct-IP box; a code's host is reached through the router.
                 if (!_connectedViaRouter) RememberHost(ConnectedAddress);
                 _pingTimer?.Start();
@@ -772,6 +780,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         Disconnect();
+        Ai.Dispose();
         _metricsTimer?.Dispose();
         _pingTimer?.Dispose();
         _frameTimeoutTimer?.Dispose();

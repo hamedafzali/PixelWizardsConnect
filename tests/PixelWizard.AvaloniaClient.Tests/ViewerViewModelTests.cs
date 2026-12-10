@@ -111,6 +111,19 @@ public sealed class ViewerViewModelTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void TheAiPanelIsOffAndCopiesOnlyToTheViewersOwnClipboard()
+    {
+        var vm = Vm();
+        Assert.Equal("Off", vm.Ai.ConsentText);
+        Assert.False(vm.Ai.IsOpen);
+        Assert.False(vm.Ai.HasProvider);
+
+        var item = new CopilotItemViewModel(new PixelWizard.Core.Ai.AiSummary(Guid.NewGuid(), DateTimeOffset.UtcNow, "text"));
+        vm.Ai.CopyCommand.Execute(item).Subscribe();
+        Assert.Equal(new[] { "text" }, _shell.Clipboard);
+    }
+
+    [AvaloniaFact]
     public async Task ConnectDirect_InvalidAddress_OnlySetsStatus()
     {
         var vm = Vm();

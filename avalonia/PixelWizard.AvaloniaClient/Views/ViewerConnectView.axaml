@@ -151,6 +151,13 @@
                 </StackPanel>
             </Border>
 
+            <!-- After a session: the AI answers stay readable here, and a summary can be written from what was
+                 allowed. Shown only while there is something from the ended session. Nothing is shared from here. -->
+            <Border IsVisible="{Binding Ai.HasPostSession}" Margin="{StaticResource Space.Top.8}"
+                    BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Height="420">
+                <views:CopilotPanelView DataContext="{Binding Ai}"/>
+            </Border>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

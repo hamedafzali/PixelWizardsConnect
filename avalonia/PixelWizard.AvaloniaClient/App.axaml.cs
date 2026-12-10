@@ -92,6 +92,28 @@ public class App : Application
                 return await tcs.Task;
             };
 
+            // ── AI summary: save to a local file (explicit button only) ───────
+            _vm.Viewer.Ai.SaveFileCallback = async (suggestedName, text) =>
+            {
+                try
+                {
+                    var file = await _mainWindow.StorageProvider.SaveFilePickerAsync(
+                        new Avalonia.Platform.Storage.FilePickerSaveOptions
+                        {
+                            Title = "Save the AI-generated summary",
+                            SuggestedFileName = suggestedName,
+                            DefaultExtension = "txt",
+                        });
+                    if (file == null) return false;
+                    await using var stream = await file.OpenWriteAsync();
+                    stream.SetLength(0);
+                    await using var writer = new StreamWriter(stream);
+                    await writer.WriteAsync(text);
+                    return true;
+                }
+                catch { return false; }
+            };
+
             // ── Feature 7: Tray icon ──────────────────────────────────────────
             var trayIcon = SetupTrayIcon(_mainWindow, _vm);
 

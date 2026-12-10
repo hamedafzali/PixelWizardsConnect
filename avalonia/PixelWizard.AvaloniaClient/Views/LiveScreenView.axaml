@@ -69,6 +69,12 @@
                         <ComboBoxItem Content="Fast"/>
                     </ComboBox>
 
+                    <!-- The expert's AI copilot panel. Closed and off until the expert opens it and enables it. -->
+                    <Button Classes="Toolbar" Content="AI"
+                            Command="{Binding Ai.TogglePanelCommand}" Width="36"
+                            ToolTip.Tip="Show or hide the AI assistant (optional)"
+                            AutomationProperties.Name="Show or hide the AI assistant panel"/>
+
                     <!-- Feature 1: Clipboard -->
                     <Button Classes="Toolbar" Content="Clipboard"
                             Command="{Binding $parent[views:LiveScreenView].Chat.SendClipboardCommand}" Width="70"
@@ -146,8 +152,9 @@
             </StackPanel>
         </Border>
 
-        <!-- Screen area -->
-        <Grid Grid.Row="2">
+        <!-- Screen area, with the expert's AI panel docked at the right when it is opened -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Column="0">
             <!-- Fit mode -->
             <Border IsVisible="{Binding IsFitMode}" Background="{StaticResource Brush.Screen.Bg}">
                 <Grid>
@@ -194,6 +201,10 @@
                        PointerEntered="OnScreenPointerEntered"
                        PointerExited="OnScreenPointerExited"/>
             </ScrollViewer>
+        </Grid>
+        <views:CopilotPanelView Grid.Column="1" Width="340"
+                                DataContext="{Binding Ai}"
+                                IsVisible="{Binding IsOpen}"/>
         </Grid>
 
         <!-- Feature 4: Chat panel (overlay at bottom) -->
