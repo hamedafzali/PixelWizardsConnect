@@ -23,6 +23,14 @@ public enum SessionEventKind
     MediaPathSelected,
     TransportError,
     HandlerError,
+    AnnotationAdded,
+    AnnotationRemoved,
+    AnnotationsCleared,
+    FreezeChanged,
+    BookmarkAdded,
+    BookmarkUpdated,
+    BookmarkRemoved,
+    CollaborationMessageRejected,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>
