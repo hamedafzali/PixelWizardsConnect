@@ -27,6 +27,10 @@ internal sealed class CollaborationEndpoint
     private readonly ISessionTimeline _timeline;
     private readonly object _freezeGate = new();
     private FreezeState _freeze = FreezeState.Off;
+    // Marker ids seen this session, so a repeated id is ignored. Bounded: a peer cannot grow it without limit.
+    private readonly object _markerGate = new();
+    private readonly HashSet<Guid> _markerIds = new();
+    public const int MaxMarkers = 1000;
 
     public CollaborationEndpoint(ParticipantRole self, ISessionTimeline timeline)
     {
@@ -47,6 +51,7 @@ internal sealed class CollaborationEndpoint
         Annotations.Reset();
         Bookmarks.Reset();
         SetFreezeState(FreezeState.Off, log: false);
+        lock (_markerGate) _markerIds.Clear();
     }
 
     // ---- timeline ----
@@ -134,6 +139,7 @@ internal sealed class CollaborationEndpoint
                 case CollaborationDispatchAction.Annotation: ReceiveAnnotation(AnnotationOpMessage.Deserialize(msg.Data)); break;
                 case CollaborationDispatchAction.Freeze: ReceiveFreeze(FreezeFrameMessage.Deserialize(msg.Data)); break;
                 case CollaborationDispatchAction.Bookmark: ReceiveBookmark(BookmarkOpMessage.Deserialize(msg.Data)); break;
+                case CollaborationDispatchAction.Marker: ReceiveMarker(TimelineMarkerMessage.Deserialize(msg.Data)); break;
             }
         }
         catch (InvalidDataException ex)
@@ -217,6 +223,38 @@ internal sealed class CollaborationEndpoint
             }
         }
     }
+
+    private void ReceiveMarker(TimelineMarkerMessage m)
+    {
+        // The author is the sender's session role; the payload carries none.
+        if (string.IsNullOrWhiteSpace(m.Text)) { Reject(MessageType.TimelineMarker, "empty marker text"); return; }
+        var r = RegisterMarker(m.Id);
+        if (r == ApplyResult.Rejected_Duplicate) return; // ignored
+        if (r != ApplyResult.Applied) { Reject(MessageType.TimelineMarker, r.ToString()); return; }
+        LogMarker(Peer, m.Id, m.UtcTicks, m.Text);
+    }
+
+    private ApplyResult RegisterMarker(Guid id)
+    {
+        lock (_markerGate)
+        {
+            if (_markerIds.Contains(id)) return ApplyResult.Rejected_Duplicate;
+            if (_markerIds.Count >= MaxMarkers) return ApplyResult.Rejected_Full;
+            _markerIds.Add(id);
+            return ApplyResult.Applied;
+        }
+    }
+
+    // Marker text is user-typed, so it is Personal and lives in Fields["text"] only, never in Message.
+    private void LogMarker(ParticipantRole author, Guid id, long utcTicks, string text) =>
+        Log(author, SessionEventKind.TimelineMarker, SessionEventSeverity.Info, "Timeline marker",
+            SessionEventSensitivity.Personal, new Dictionary<string, string>
+            {
+                ["id"] = id.ToString(),
+                ["author"] = author.ToString(),
+                ["utc"] = new DateTime(utcTicks, DateTimeKind.Utc).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["text"] = text,
+            });
 
     private void LogBookmark(ParticipantRole by, SessionEventKind kind, Bookmark b) =>
         Log(by, kind, SessionEventSeverity.Info, kind.ToString(), SessionEventSensitivity.Personal, BookmarkFields(b));
@@ -318,5 +356,18 @@ internal sealed class CollaborationEndpoint
         if (r != ApplyResult.Applied || existing == null) return No(r);
         LogBookmark(_self, SessionEventKind.BookmarkRemoved, existing);
         return new(r, Msg(MessageType.BookmarkOp, BookmarkOpMessage.Remove(id).Serialize()));
+    }
+
+    public CollabOutcome AddMarker(string text, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return No(ApplyResult.Rejected_Malformed);
+        var m = new TimelineMarkerMessage { Id = Guid.NewGuid(), UtcTicks = utcNow.ToUniversalTime().Ticks, Text = text };
+        byte[] data;
+        try { data = m.Serialize(); }
+        catch (InvalidDataException) { return No(ApplyResult.Rejected_Malformed); }
+        var r = RegisterMarker(m.Id);
+        if (r != ApplyResult.Applied) return No(r);
+        LogMarker(_self, m.Id, m.UtcTicks, text);
+        return new(r, Msg(MessageType.TimelineMarker, data));
     }
 }

@@ -380,6 +380,8 @@ public sealed class HostSession : IDisposable
     public Task<ApplyResult> AddBookmark(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.AddBookmark(b));
     public Task<ApplyResult> UpdateBookmark(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.UpdateBookmark(b));
     public Task<ApplyResult> RemoveBookmark(Guid id) => Collab(PeerFeatures.Bookmarks, () => _collab.RemoveBookmark(id));
+    /// <summary>Adds a shared timeline marker (max 80 characters), logged on both timelines with the same id. Needs the Bookmarks feature.</summary>
+    public Task<ApplyResult> AddTimelineMarker(string text) => Collab(PeerFeatures.Bookmarks, () => _collab.AddMarker(text, DateTime.UtcNow));
 
     private void HandleHello(NetworkMessage msg)
     {

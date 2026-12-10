@@ -59,10 +59,14 @@ public class FakeSessionTransport : ITcpSessionTransport
         return StartServerGate?.Task ?? Task.CompletedTask;
     }
 
+    /// <summary>Optional hook run for every sent message (used to link two fakes into a pair).</summary>
+    public Action<NetworkMessage>? OnSend { get; set; }
+
     public Task SendMessageAsync(NetworkMessage message)
     {
         LastSentMessage = message;
         SentMessages.Add(message);
+        OnSend?.Invoke(message);
         return Task.CompletedTask;
     }
 
