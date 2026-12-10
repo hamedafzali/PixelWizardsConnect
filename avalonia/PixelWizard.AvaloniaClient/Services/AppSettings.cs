@@ -13,6 +13,12 @@ public sealed class AppSettings
     public List<string> RecentRouters { get; set; } = new();
     public string LastRouterAddress   { get; set; } = "";
 
+    // AI copilot (expert side). Only the endpoint and model name are kept. The copilot is never remembered as
+    // "on" (it starts off every session), and an API key is never written here: it is read from an environment
+    // variable at the moment the expert enables the copilot.
+    public string AiEndpoint { get; set; } = "";
+    public string AiModel    { get; set; } = "";
+
     internal static readonly string Dir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "PixelWizardConnect");

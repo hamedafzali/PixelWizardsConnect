@@ -27,6 +27,28 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void AiEndpointAndModel_AreRemembered_AndThereIsNoKeyField()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "pw-settings-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var settings = AppSettings.Load(file);
+            Assert.Equal("", settings.AiEndpoint);
+            Assert.Equal("", settings.AiModel);
+            settings.AiEndpoint = "http://127.0.0.1:11434";
+            settings.AiModel = "model-a";
+            settings.Save();
+
+            var reloaded = AppSettings.Load(file);
+            Assert.Equal("http://127.0.0.1:11434", reloaded.AiEndpoint);
+            Assert.Equal("model-a", reloaded.AiModel);
+            Assert.DoesNotContain(typeof(AppSettings).GetProperties(),
+                p => p.Name.Contains("Key", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Secret", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void Load_CorruptFile_StartsFresh_AndStillSavesThere()
     {
         string file = Path.Combine(Path.GetTempPath(), "pw-settings-" + Guid.NewGuid().ToString("N") + ".json");
