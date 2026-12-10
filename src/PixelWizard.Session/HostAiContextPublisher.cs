@@ -23,7 +23,7 @@ namespace PixelWizard.Session;
 ///    and Message, never Fields. Events of kind Ai*, TimelineMarker and Bookmark* are never included, so the AI's own
 ///    traffic and the participants' notes are not fed back.
 ///  * The whole text goes through the redactor (fail-closed by default) before it is measured, logged or sent.
-///  * An AiContextSent timeline entry holding the exact text is written BEFORE each send.
+///  * An AiContextSent timeline entry holding the exact text (in parts, see AiAuditText) is written BEFORE each send.
 ///  * On grant: one snapshot of the newest events that fit in 64 KiB after redaction (oldest lines dropped first,
 ///    never cutting mid-line). Then increments of new eligible events, at most once per <see cref="Interval"/>;
 ///    nothing is sent when nothing is new.
@@ -168,15 +168,17 @@ internal sealed class HostAiContextPublisher : IDisposable
         int bytes = Utf8.GetByteCount(result.Text);
 
         // The audit entry comes first and holds exactly what is about to be sent.
+        // The text is stored in parts (AiAuditText) so the timeline's per-field limit cannot shorten it.
+        var auditFields = new Dictionary<string, string>
+        {
+            ["seq"] = seq.ToString(CultureInfo.InvariantCulture),
+            ["scope"] = AiScopes.Timeline.ToString(),
+            ["bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
+            ["redactions"] = redactions.ToString(CultureInfo.InvariantCulture),
+        };
+        AiAuditText.Write(result.Text, auditFields);
         AiLog.Append(_timeline, SessionEventSource.Host, SessionEventKind.AiContextSent, SessionEventSeverity.Info,
-            SessionEventSensitivity.Personal, "AI context sent", new Dictionary<string, string>
-            {
-                ["seq"] = seq.ToString(CultureInfo.InvariantCulture),
-                ["scope"] = AiScopes.Timeline.ToString(),
-                ["bytes"] = bytes.ToString(CultureInfo.InvariantCulture),
-                ["redactions"] = redactions.ToString(CultureInfo.InvariantCulture),
-                ["text"] = result.Text,
-            });
+            SessionEventSensitivity.Personal, "AI context sent", auditFields);
 
         // Last chance: the grant may have ended while the text was built and logged.
         if (!StillAllowed())

@@ -157,7 +157,7 @@ public class AiContextPublisherTests
 
         Assert.Equal(1, auditAtSend); // logged before it hit the transport
         var audit = r.Host.Timeline.Snapshot().Single(e => e.Kind == SessionEventKind.AiContextSent);
-        Assert.Equal(ctx.Text, audit.Fields["text"]);
+        Assert.Equal(ctx.Text, AiAuditText.Read(audit.Fields));
         Assert.Equal("1", audit.Fields["seq"]);
         Assert.Equal("Timeline", audit.Fields["scope"]);
         Assert.Equal(Encoding.UTF8.GetByteCount(ctx.Text).ToString(), audit.Fields["bytes"]);
@@ -379,5 +379,21 @@ public class AiContextPublisherTests
         var deps = t.GetConstructors().Single().GetParameters().Select(p => p.ParameterType.Name)
             .Concat(t.GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Select(f => f.FieldType.Name));
         Assert.DoesNotContain(deps, n => n.Contains("Input") || n.Contains("Clipboard") || n.Contains("Injector") || n.Contains("Capture"));
+    }
+
+    [Fact]
+    public async Task LargeContext_IsAuditedInFull_DespiteTheTimelineFieldLimit()
+    {
+        // Each message stays under the default 4096 limit; together they are far over it.
+        var r = await NewRig(GrantTimeline, seed: x =>
+        {
+            for (int i = 0; i < 20; i++)
+                x.Add(SessionEventKind.FreezeChanged, SessionEventSensitivity.Public, $"step {i} " + string.Concat(Enumerable.Repeat("lorem ipsum ", 80)));
+        });
+        await r.Ask();
+        var ctx = r.Sent113().Single();
+        Assert.True(ctx.Text.Length > 4096 * 4);
+        var audit = r.Host.Timeline.Snapshot().Single(e => e.Kind == SessionEventKind.AiContextSent);
+        Assert.Equal(ctx.Text, AiAuditText.Read(audit.Fields));
     }
 }
