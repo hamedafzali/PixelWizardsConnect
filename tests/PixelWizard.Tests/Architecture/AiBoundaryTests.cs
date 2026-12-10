@@ -321,14 +321,24 @@ public class AiBoundaryTests
         return tokens;
     }
 
-    private static bool IsSessionAiType(Type t) =>
-        t.DeclaringType == null && (t.Name.StartsWith("Ai", StringComparison.Ordinal) || t.Name.Contains("AiContext", StringComparison.Ordinal));
+    // "Ai" as a word anywhere in a top-level type name: AiLog, HostAiEndpoint, ViewerAiEndpoint, HostAiContextPublisher.
+    private static readonly System.Text.RegularExpressions.Regex AiWord = new(@"(^|[a-z])Ai([A-Z]|$)");
+
+    private static bool IsSessionAiType(Type t) => t.DeclaringType == null && AiWord.IsMatch(t.Name);
+
+    [Fact]
+    public void SessionAiTypes_CoverEveryKnownAiHandler()
+    {
+        // Guards the predicate itself: if a rename made one of these escape the scan, this fails.
+        var names = Assembly.Load("PixelWizard.Session").GetTypes().Where(IsSessionAiType).Select(t => t.Name).ToHashSet();
+        foreach (var expected in new[] { "AiLog", "HostAiEndpoint", "ViewerAiEndpoint", "HostAiContextPublisher" })
+            Assert.Contains(expected, names);
+    }
 
     [Fact]
     public void SessionAiTypes_NeverReferenceInputInjectorOrClipboard()
     {
-        // Matches by name, so types the parallel session work adds (e.g. HostAiContextPublisher) are covered
-        // as soon as they exist. With no such types this still passes.
+        // Matches by name, so AI types added to Session later are covered as soon as they exist.
         var session = Assembly.Load("PixelWizard.Session");
         var types = session.GetTypes().Where(IsSessionAiType).ToList();
         var problems = types.SelectMany(ScanTypeIl).Distinct().ToList();
