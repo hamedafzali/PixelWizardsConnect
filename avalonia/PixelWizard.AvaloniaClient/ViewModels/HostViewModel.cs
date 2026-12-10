@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using ReactiveUI;
+using PixelWizard.AvaloniaClient.Overlay;
 using PixelWizard.AvaloniaClient.Services;
 using PixelWizard.Core.Interfaces;
 using PixelWizard.Core.Models;
@@ -63,6 +64,9 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         if (!string.IsNullOrWhiteSpace(_settings.LastRouterAddress))
             HostRouterAddress = _settings.LastRouterAddress;
     }
+
+    /// <summary>What the helper has drawn on this screen, and the host-local hide toggle. Attached on approval only; reset on disconnect and stop.</summary>
+    public HostOverlayModel Overlay { get; } = new();
 
     public bool CanHost => _hostProvider.IsAvailable;
 
@@ -431,6 +435,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
             if (!isCurrent() || disconnectHandled) return;
             disconnectHandled = true;
             _sessionWatchdog?.Stop();
+            Overlay.Reset();
             HideViewingBadgeCallback?.Invoke();
             TrayTooltip = "Hosting — waiting for viewer";
             SaveSessionNotes();
@@ -496,6 +501,8 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
                 IsHostRunning = true;
                 _shell.Status = "Client connected";
                 TrayTooltip   = "Hosting — viewer connected";
+                // After approval only (no overlay exists before it). Attach resets any earlier session's state.
+                Overlay.Attach(new HostSessionOverlayAdapter(session));
                 ShowViewingBadgeCallback?.Invoke();
             });
         };
@@ -535,6 +542,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         HostStatus     = "Stopped";
         _shell.Status  = "Host stopped";
         TrayTooltip    = "Idle";
+        Overlay.Reset();
         HideViewingBadgeCallback?.Invoke();
         _chat.Reset();
         SessionNotesVisible = false;

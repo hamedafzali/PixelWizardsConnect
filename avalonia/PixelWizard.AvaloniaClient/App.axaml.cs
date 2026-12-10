@@ -9,7 +9,10 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using SkiaSharp;
+using System.Collections.Generic;
+using PixelWizard.AvaloniaClient.Overlay;
 using PixelWizard.AvaloniaClient.Platform;
+using PixelWizard.Core.Collaboration;
 using PixelWizard.AvaloniaClient.Services;
 using PixelWizard.AvaloniaClient.ViewModels;
 using PixelWizard.AvaloniaClient.Views;
@@ -22,6 +25,8 @@ public class App : Application
     private ViewingBadgeWindow? _badgeWindow;
     private MainWindow?         _mainWindow;
     private MainViewModel?      _vm;
+    private ConsentDialog?      _consentDialog;
+    private HostOverlayController? _overlay;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -50,7 +55,12 @@ public class App : Application
             {
                 var tcs    = new TaskCompletionSource<bool>();
                 var dialog = new ConsentDialog(endpoint);
-                dialog.Closed += (_, _) => tcs.TrySetResult(dialog.Result == true);
+                _consentDialog = dialog;
+                dialog.Closed += (_, _) =>
+                {
+                    if (_consentDialog == dialog) _consentDialog = null;
+                    tcs.TrySetResult(dialog.Result == true);
+                };
                 dialog.Show();
                 return await tcs.Task;
             };
@@ -85,6 +95,12 @@ public class App : Application
                 }
             };
 
+            // ── Host annotation overlay (ADR-002 B3) ─────────────────────────
+            _vm.Host.Overlay.IsConsentOpen = () => _consentDialog != null;
+            _overlay = new HostOverlayController(_vm.Host.Overlay, new OverlayWindowNative(), CapturedScreens);
+            // The overlay is topmost too, so the badge and any dialog re-assert their order above it.
+            _overlay.OverlayShown += () => { Reassert(_badgeWindow); Reassert(_consentDialog); };
+
             // ── Feature 8: Viewing badge callbacks ────────────────────────────
             _vm.Host.ShowViewingBadgeCallback = () =>
             {
@@ -101,12 +117,16 @@ public class App : Application
                 }
 
                 _badgeWindow.Show();
+                PublishBadgeBounds();
+                _badgeWindow.PositionChanged += (_, _) => PublishBadgeBounds();
+                _badgeWindow.SizeChanged += (_, _) => PublishBadgeBounds();
             };
 
             _vm.Host.HideViewingBadgeCallback = () =>
             {
                 _badgeWindow?.Close();
                 _badgeWindow = null;
+                _vm.Host.Overlay.BadgeBounds = null;
             };
 
             desktop.MainWindow = _mainWindow;
@@ -115,6 +135,33 @@ public class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // The captured monitor's bounds in physical pixels. Avalonia's screen order is matched to the capture
+    // index best-effort; anything out of range falls back to the primary screen.
+    private IReadOnlyList<PixelRect> CapturedScreens()
+    {
+        var screens = _mainWindow?.Screens;
+        if (screens == null) return Array.Empty<PixelRect>();
+        int i = _vm?.Host.SelectedMonitorIndex ?? 0;
+        var all = screens.All;
+        var s = i >= 0 && i < all.Count ? all[i] : screens.Primary;
+        return s == null ? Array.Empty<PixelRect>() : new[] { s.Bounds };
+    }
+
+    private void PublishBadgeBounds()
+    {
+        if (_badgeWindow == null || _vm == null) return;
+        double k = _badgeWindow.RenderScaling;
+        _vm.Host.Overlay.BadgeBounds = new ScreenRect(_badgeWindow.Position.X, _badgeWindow.Position.Y,
+            _badgeWindow.Bounds.Width * k, _badgeWindow.Bounds.Height * k);
+    }
+
+    private static void Reassert(Window? w)
+    {
+        if (w == null) return;
+        w.Topmost = false;
+        w.Topmost = true;
     }
 
     // ── Tray icon click handlers (wired from AXAML NativeMenuItem) ────────────
@@ -127,6 +174,7 @@ public class App : Application
 
     public void OnTrayQuit(object? sender, EventArgs e)
     {
+        _overlay?.Dispose();
         _vm?.Dispose();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
             life.Shutdown();

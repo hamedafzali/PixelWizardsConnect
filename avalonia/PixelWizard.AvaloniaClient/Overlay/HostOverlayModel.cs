@@ -56,6 +56,12 @@ public sealed class HostOverlayModel : IDisposable
 
     public event Action? Changed;
 
+    /// <summary>
+    /// True while the consent dialog is open. Consent precedes approval, so no annotation can exist then; this
+    /// is a second guard (ADR-002 B3): while it returns true nothing is built, so nothing is drawn over the dialog.
+    /// </summary>
+    public Func<bool>? IsConsentOpen { get; set; }
+
     private IOverlaySession? Session { get { lock (_gate) return _session; } }
 
     /// <summary>True while a session is attached and still approved: the overlay may exist. Otherwise it is closed.</summary>
@@ -155,6 +161,17 @@ public sealed class HostOverlayModel : IDisposable
         Raise();
     }
 
+    /// <summary>Records a Warning on the attached session's timeline (for example, native overlay protections that failed).</summary>
+    public void LogWarning(string message)
+    {
+        try
+        {
+            Session?.Timeline.Append(SessionEventSource.Host, SessionEventKind.HandlerError, SessionEventSeverity.Warning,
+                SessionEventSensitivity.Public, message);
+        }
+        catch { /* the timeline must never break the UI */ }
+    }
+
     /// <summary>Removes every annotation, for both peers (HostSession logs it and sends the clear-all).</summary>
     public Task<ApplyResult> ClearAll() =>
         Session is { } s ? s.ClearAllAnnotations() : Task.FromResult(ApplyResult.Rejected_Unavailable);
@@ -172,6 +189,7 @@ public sealed class HostOverlayModel : IDisposable
         IOverlaySession? s; bool visible; ScreenRect? badge; string name;
         lock (_gate) { s = _session; visible = _visible; badge = _badge; name = _helperName; }
         if (s is not { IsApproved: true } || !visible) return Array.Empty<OverlayFrame>();
+        if (IsConsentOpen?.Invoke() == true) return Array.Empty<OverlayFrame>();
 
         var snapshot = s.Annotations.Snapshot();
         if (snapshot.Count == 0) return Array.Empty<OverlayFrame>();
