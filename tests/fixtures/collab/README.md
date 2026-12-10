@@ -19,5 +19,14 @@ and parse exactly these bytes. Layouts: `docs/PROTOCOL.md`.
 | bookmark-add-viewer | BookmarkOp 100 | add, viewer, label "Bug", note "ok", UtcTicks 638000000000000000 |
 | bookmark-update-unicode | BookmarkOp 100 | update, label "café" (2-byte UTF-8 e-acute), empty note |
 | bookmark-remove | BookmarkOp 100 | remove: `[op][id]` |
+| marker-add-host | TimelineMarker 101 | text "Repro", UtcTicks 638000000000000000 |
+| marker-unicode-viewer | TimelineMarker 101 | text "café" (5 bytes UTF-8) |
+| ai-consent-request-local-timeline | AiConsentRequest 110 | Timeline, local, "Ollama" |
+| ai-consent-request-cloud-both | AiConsentRequest 110 | Timeline + ScreenText, cloud, "api.example.com" |
+| ai-consent-decision-granted | AiConsentDecision 111 | granted, Timeline: `01 01` |
+| ai-consent-decision-denied | AiConsentDecision 111 | denied, no scopes: `00 00` |
+| ai-consent-revoked | AiConsentRevoked 112 | empty payload (the file holds only the newline) |
+| ai-context-timeline | AiContext 113 | Timeline, seq 7, 2 redactions, two-line text |
+| ai-summary-offer | AiSummaryOffer 114 | `[id][len int32]["Fixed the printer queue."]` |
 | hello-4byte-no-features | Hello 70 | 4-byte Hello, Features = none |
 | hello-5byte-features | Hello 70 | 5-byte Hello, Features = Annotations + Bookmarks (5) |

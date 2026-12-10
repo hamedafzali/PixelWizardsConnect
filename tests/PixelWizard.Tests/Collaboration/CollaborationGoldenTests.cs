@@ -85,6 +85,29 @@ public class CollaborationGoldenTests
                 UtcTicks = Ticks, Label = "café", Note = ""
             }.Serialize()),
         ("bookmark-remove", "03" + IdHex, () => BookmarkOpMessage.Remove(Id).Serialize()),
+        ("marker-add-host", IdHex + "0000b3a69ea1da08" + "0500" + "526570726f",
+            () => new TimelineMarkerMessage { Id = Id, UtcTicks = Ticks, Text = "Repro" }.Serialize()),
+        ("marker-unicode-viewer", IdHex + "0000b3a69ea1da08" + "0500" + "636166c3a9",
+            () => new TimelineMarkerMessage { Id = Id, UtcTicks = Ticks, Text = "café" }.Serialize()),
+        ("ai-consent-request-local-timeline", "0101" + "0600" + "4f6c6c616d61",
+            () => new AiConsentRequestMessage { Scopes = 1, ProviderKind = 1, ProviderName = "Ollama" }.Serialize()),
+        ("ai-consent-request-cloud-both", "0302" + "0f00" + "6170692e6578616d706c652e636f6d",
+            () => new AiConsentRequestMessage { Scopes = 3, ProviderKind = 2, ProviderName = "api.example.com" }.Serialize()),
+        ("ai-consent-decision-granted", "0101",
+            () => new AiConsentDecisionMessage { Granted = true, ScopesGranted = 1 }.Serialize()),
+        ("ai-consent-decision-denied", "0000",
+            () => new AiConsentDecisionMessage { Granted = false, ScopesGranted = 0 }.Serialize()),
+        ("ai-consent-revoked", "", () => AiConsentRevokedMessage.Serialize()),
+        ("ai-context-timeline",
+            "01" + "07000000" + "0200" + "38000000" +
+            "31303a31353a303020417070726f7665643a2056696577657220617070726f7665640a31303a31353a303220446973636f6e6e6563746564",
+            () => new AiContextMessage
+            {
+                Scope = 1, Seq = 7, RedactionCount = 2,
+                Text = "10:15:00 Approved: Viewer approved\n10:15:02 Disconnected"
+            }.Serialize()),
+        ("ai-summary-offer", IdHex + "18000000" + "466978656420746865207072696e7465722071756575652e",
+            () => new AiSummaryOfferMessage { Id = Id, Text = "Fixed the printer queue." }.Serialize()),
         ("hello-4byte-no-features", "02010301",
             () => new HelloMessage { ProtocolVersion = 2, Role = PeerRole.Full, Codecs = SupportedCodecs.Jpeg | SupportedCodecs.H264, MaxConcurrentStreams = 1 }.Serialize()),
         ("hello-5byte-features", "0201030105",
@@ -164,8 +187,16 @@ public class CollaborationGoldenTests
         Assert.Equal(MessagePlane.Control, MessageType.AnnotationOp.GetPlane());
         Assert.Equal(MessagePlane.Control, MessageType.FreezeFrame.GetPlane());
         Assert.Equal(MessagePlane.Control, MessageType.BookmarkOp.GetPlane());
-        Assert.False(Enum.IsDefined((MessageType)101));
-        Assert.False(Enum.IsDefined((MessageType)110));
+        Assert.Equal(101, (byte)MessageType.TimelineMarker);
+        Assert.Equal(110, (byte)MessageType.AiConsentRequest);
+        Assert.Equal(111, (byte)MessageType.AiConsentDecision);
+        Assert.Equal(112, (byte)MessageType.AiConsentRevoked);
+        Assert.Equal(113, (byte)MessageType.AiContext);
+        Assert.Equal(114, (byte)MessageType.AiSummaryOffer);
+        foreach (var t in new[] { MessageType.TimelineMarker, MessageType.AiConsentRequest, MessageType.AiConsentDecision,
+                     MessageType.AiConsentRevoked, MessageType.AiContext, MessageType.AiSummaryOffer })
+            Assert.Equal(MessagePlane.Control, t.GetPlane());
+        Assert.False(Enum.IsDefined((MessageType)115));
     }
 
     [Fact]

@@ -365,4 +365,225 @@ namespace PixelWizard.Protocol
             return msg;
         }
     }
+
+    /// <summary>TimelineMarker (type 101): [16 id][8 UtcTicks][2 len][text]. Text is at most 320 bytes / 80 characters.</summary>
+    public sealed class TimelineMarkerMessage
+    {
+        private const string Name = "TimelineMarker";
+
+        public Guid Id { get; set; }
+        public long UtcTicks { get; set; }
+        public string Text { get; set; } = "";
+
+        public byte[] Serialize()
+        {
+            if (UtcTicks < 0 || UtcTicks > DateTime.MaxValue.Ticks) throw CollabWire.Bad(Name, "UtcTicks out of range");
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            CollabWire.WriteId(w, Id);
+            w.Write(UtcTicks);
+            CollabWire.WriteString16(w, Text, CollabWire.MaxLabelBytes, CollabWire.MaxLabelChars, Name + " text");
+            return ms.ToArray();
+        }
+
+        public static TimelineMarkerMessage Deserialize(byte[] buffer)
+        {
+            using var ms = new MemoryStream(buffer);
+            using var r = new BinaryReader(ms);
+            var msg = new TimelineMarkerMessage { Id = CollabWire.ReadId(r, Name) };
+            CollabWire.Need(r, 8, Name + " UtcTicks");
+            msg.UtcTicks = r.ReadInt64();
+            if (msg.UtcTicks < 0 || msg.UtcTicks > DateTime.MaxValue.Ticks) throw CollabWire.Bad(Name, "UtcTicks out of range");
+            msg.Text = CollabWire.ReadString16(r, CollabWire.MaxLabelBytes, CollabWire.MaxLabelChars, Name + " text");
+            CollabWire.ExpectEnd(r, Name);
+            return msg;
+        }
+    }
+
+    /// <summary>
+    /// AiConsentRequest (type 110, viewer to host): [1 scopes][1 providerKind][2 len][provider name].
+    /// The name is untrusted display text for the host's consent prompt: no control characters.
+    /// </summary>
+    public sealed class AiConsentRequestMessage
+    {
+        private const string Name = "AiConsentRequest";
+        public const int MaxProviderNameBytes = 256;
+        /// <summary>Must equal PixelWizard.Core.Ai.AiConsentRequest.MaxProviderNameChars (asserted by a test).</summary>
+        public const int MaxProviderNameChars = 64;
+
+        /// <summary>Bit flags: 1 Timeline, 2 ScreenText. At least one, no unknown bits.</summary>
+        public byte Scopes { get; set; }
+        /// <summary>1 local, 2 cloud.</summary>
+        public byte ProviderKind { get; set; }
+        public string ProviderName { get; set; } = "";
+
+        private void Check()
+        {
+            if (Scopes == 0 || (Scopes & ~3) != 0) throw CollabWire.Bad(Name, $"scopes {Scopes} must be 1..3");
+            if (ProviderKind != 1 && ProviderKind != 2) throw CollabWire.Bad(Name, $"unknown provider kind {ProviderKind}");
+        }
+
+        private static void CheckName(string s)
+        {
+            foreach (char c in s)
+                if (char.IsControl(c)) throw CollabWire.Bad(Name, "provider name contains a control character");
+        }
+
+        public byte[] Serialize()
+        {
+            Check();
+            CheckName(ProviderName ?? "");
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            w.Write(Scopes);
+            w.Write(ProviderKind);
+            CollabWire.WriteString16(w, ProviderName, MaxProviderNameBytes, MaxProviderNameChars, Name + " provider name");
+            return ms.ToArray();
+        }
+
+        public static AiConsentRequestMessage Deserialize(byte[] buffer)
+        {
+            using var ms = new MemoryStream(buffer);
+            using var r = new BinaryReader(ms);
+            CollabWire.Need(r, 2, Name + " scopes/providerKind");
+            var msg = new AiConsentRequestMessage { Scopes = r.ReadByte(), ProviderKind = r.ReadByte() };
+            msg.Check();
+            msg.ProviderName = CollabWire.ReadString16(r, MaxProviderNameBytes, MaxProviderNameChars, Name + " provider name");
+            CheckName(msg.ProviderName);
+            CollabWire.ExpectEnd(r, Name);
+            return msg;
+        }
+    }
+
+    /// <summary>AiConsentDecision (type 111, host to viewer): [1 granted][1 scopesGranted], exactly 2 bytes.</summary>
+    public sealed class AiConsentDecisionMessage
+    {
+        public const int Size = 2;
+        private const string Name = "AiConsentDecision";
+
+        public bool Granted { get; set; }
+        public byte ScopesGranted { get; set; }
+
+        private static void Check(bool granted, byte scopes)
+        {
+            if ((scopes & ~3) != 0) throw CollabWire.Bad(Name, $"unknown scope bits in {scopes}");
+            if (granted && scopes == 0) throw CollabWire.Bad(Name, "granted with no scopes");
+            if (!granted && scopes != 0) throw CollabWire.Bad(Name, "denied with scopes");
+        }
+
+        public byte[] Serialize()
+        {
+            Check(Granted, ScopesGranted);
+            return new[] { (byte)(Granted ? 1 : 0), ScopesGranted };
+        }
+
+        public static AiConsentDecisionMessage Deserialize(byte[] buffer)
+        {
+            if (buffer.Length != Size) throw CollabWire.Bad(Name, $"expected {Size} bytes, got {buffer.Length}");
+            if (buffer[0] > 1) throw CollabWire.Bad(Name, $"granted {buffer[0]} is not 0 or 1");
+            Check(buffer[0] == 1, buffer[1]);
+            return new AiConsentDecisionMessage { Granted = buffer[0] == 1, ScopesGranted = buffer[1] };
+        }
+    }
+
+    /// <summary>AiConsentRevoked (type 112, either direction): an empty payload, exactly.</summary>
+    public static class AiConsentRevokedMessage
+    {
+        public static byte[] Serialize() => Array.Empty<byte>();
+
+        public static void Validate(byte[] buffer)
+        {
+            if (buffer.Length != 0) throw CollabWire.Bad("AiConsentRevoked", $"expected an empty payload, got {buffer.Length} byte(s)");
+        }
+    }
+
+    /// <summary>
+    /// AiContext (type 113, host to viewer): [1 scope][4 seq][2 redactionCount][4 len int32][redacted text].
+    /// Scope is exactly one of 1 (Timeline) or 2 (ScreenText). Text is at most 65536 bytes.
+    /// </summary>
+    public sealed class AiContextMessage
+    {
+        private const string Name = "AiContext";
+        public const int MaxTextBytes = 65536;
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        public byte Scope { get; set; }
+        public uint Seq { get; set; }
+        public ushort RedactionCount { get; set; }
+        public string Text { get; set; } = "";
+
+        private static void CheckScope(byte scope)
+        {
+            if (scope != 1 && scope != 2) throw CollabWire.Bad(Name, $"scope {scope} is not exactly 1 or 2");
+        }
+
+        public byte[] Serialize()
+        {
+            CheckScope(Scope);
+            byte[] text = StrictUtf8.GetBytes(Text ?? "");
+            if (text.Length > MaxTextBytes) throw CollabWire.Bad(Name, $"text is {text.Length} bytes, maximum is {MaxTextBytes}");
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            w.Write(Scope);
+            w.Write(Seq);
+            w.Write(RedactionCount);
+            w.Write(text.Length);
+            w.Write(text);
+            return ms.ToArray();
+        }
+
+        public static AiContextMessage Deserialize(byte[] buffer)
+        {
+            using var ms = new MemoryStream(buffer);
+            using var r = new BinaryReader(ms);
+            CollabWire.Need(r, 11, Name + " header");
+            var msg = new AiContextMessage { Scope = r.ReadByte(), Seq = r.ReadUInt32(), RedactionCount = r.ReadUInt16() };
+            CheckScope(msg.Scope);
+            int len = r.ReadInt32();
+            if (len < 0 || len > MaxTextBytes) throw CollabWire.Bad(Name, $"declared {len} bytes, maximum is {MaxTextBytes}");
+            CollabWire.Need(r, len, Name + " text");
+            try { msg.Text = StrictUtf8.GetString(r.ReadBytes(len)); }
+            catch (DecoderFallbackException) { throw CollabWire.Bad(Name, "invalid UTF-8"); }
+            CollabWire.ExpectEnd(r, Name);
+            return msg;
+        }
+    }
+
+    /// <summary>AiSummaryOffer (type 114, viewer to host): [16 id][4 len int32][summary UTF-8], text at most 32768 bytes.</summary>
+    public sealed class AiSummaryOfferMessage
+    {
+        private const string Name = "AiSummaryOffer";
+        public const int MaxTextBytes = 32768;
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+
+        public Guid Id { get; set; }
+        public string Text { get; set; } = "";
+
+        public byte[] Serialize()
+        {
+            byte[] text = StrictUtf8.GetBytes(Text ?? "");
+            if (text.Length > MaxTextBytes) throw CollabWire.Bad(Name, $"text is {text.Length} bytes, maximum is {MaxTextBytes}");
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            CollabWire.WriteId(w, Id);
+            w.Write(text.Length);
+            w.Write(text);
+            return ms.ToArray();
+        }
+
+        public static AiSummaryOfferMessage Deserialize(byte[] buffer)
+        {
+            using var ms = new MemoryStream(buffer);
+            using var r = new BinaryReader(ms);
+            var msg = new AiSummaryOfferMessage { Id = CollabWire.ReadId(r, Name) };
+            CollabWire.Need(r, 4, Name + " length");
+            int len = r.ReadInt32();
+            if (len < 0 || len > MaxTextBytes) throw CollabWire.Bad(Name, $"declared {len} bytes, maximum is {MaxTextBytes}");
+            CollabWire.Need(r, len, Name + " text");
+            try { msg.Text = StrictUtf8.GetString(r.ReadBytes(len)); }
+            catch (DecoderFallbackException) { throw CollabWire.Bad(Name, "invalid UTF-8"); }
+            CollabWire.ExpectEnd(r, Name);
+            return msg;
+        }
+    }
 }

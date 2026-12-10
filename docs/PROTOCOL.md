@@ -215,11 +215,12 @@ in this protocol (declared length must not exceed remaining buffer, and must not
 | `AnnotationOp` | 90 | Control | `AnnotationOpMessage` (implemented, Phase 5). See "Collaboration and AI messages" |
 | `FreezeFrame` | 91 | Control | `FreezeFrameMessage` (implemented, Phase 5) |
 | `BookmarkOp` | 100 | Control | `BookmarkOpMessage` (implemented, Phase 5) |
-| `TimelineMarker` | 101 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
-| `AiConsentRequest` | 110 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
-| `AiConsentDecision` | 111 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
-| `AiConsentRevoked` | 112 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
-| `AiContext` | 113 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `TimelineMarker` | 101 | Control | `TimelineMarkerMessage` (implemented, Phase 6) |
+| `AiConsentRequest` | 110 | Control | `AiConsentRequestMessage` (implemented, Phase 6; viewer to host) |
+| `AiConsentDecision` | 111 | Control | `AiConsentDecisionMessage` (implemented, Phase 6; host to viewer) |
+| `AiConsentRevoked` | 112 | Control | empty (implemented, Phase 6; either direction) |
+| `AiContext` | 113 | Control | `AiContextMessage` (implemented, Phase 6; host to viewer) |
+| `AiSummaryOffer` | 114 | Control | `AiSummaryOfferMessage` (implemented, Phase 6; viewer to host) |
 
 Values 90-119 are reserved for collaboration and AI messages.
 
@@ -266,11 +267,11 @@ Nothing in Phase 1 produces a real second stream — the exit criterion is that 
 streams are *representable*, not that anything wires one up. That wiring is Phase 4's WebRTC
 track work.
 
-## Collaboration and AI messages (Phase 5 implemented; Phase 6 reserved)
+## Collaboration and AI messages (Phase 5 and Phase 6 implemented)
 
 > **Status.** `AnnotationOp` (90), `FreezeFrame` (91), `BookmarkOp` (100) and the Hello `Features` byte
-> are implemented (Phase 5). `TimelineMarker` (101) and the AI messages (110-113) remain **reserved,
-> not implemented, and not in the `MessageType` enum**. Test vectors for the implemented messages:
+> are implemented (Phase 5). `TimelineMarker` (101) and the AI messages (110-114) are implemented
+> (Phase 6) and are in the `MessageType` enum. 114 is new in Phase 6. Test vectors for the implemented messages:
 > `tests/fixtures/collab/` (shared with the browser tests). Design rationale is in
 > [ADR-002](ADR-002-ai-collaboration-and-timeline.md).
 
@@ -395,7 +396,7 @@ remove apply only to bookmarks the sender authored. `UtcTicks` is
 characters), `noteLen` at most 8000 bytes (2000 characters). Tags are not on the wire in this
 revision.
 
-### TimelineMarker (101, reserved)
+### TimelineMarker (101)
 
 An optional shared marker such as "issue reproduced".
 
@@ -403,9 +404,12 @@ An optional shared marker such as "issue reproduced".
 [16 id][8 UtcTicks, little-endian int64][2 len, uint16][len bytes UTF-8 text]
 ```
 
-`len` at most 320 bytes (80 characters).
+`len` at most 320 bytes (80 characters). `id` is in RFC 4122 byte order, like `BookmarkOp`; `UtcTicks`
+is range-checked like `BookmarkOp`. Either peer may send one; it needs the Bookmarks feature bit. The
+receiver derives the author from the sender, never from the payload. Both peers log a `TimelineMarker`
+event with the same `id`; the text goes in the event's `text` field only. A duplicate `id` is ignored.
 
-### AiConsentRequest (110, reserved; viewer to host)
+### AiConsentRequest (110; viewer to host)
 
 ```
 [1 scopes][1 providerKind][2 len, uint16][len bytes UTF-8 provider display name / host]
@@ -415,21 +419,22 @@ An optional shared marker such as "issue reproduced".
 local, `2` cloud. `len` at most 256 bytes. The host shows this text in its consent modal, so it is
 untrusted display text and must be rendered as plain text.
 
-### AiConsentDecision (111, reserved; host to viewer)
+### AiConsentDecision (111; host to viewer)
 
 ```
 [1 granted][1 scopesGranted]
 ```
 
-`granted` is `0` or `1`. `scopesGranted` is a subset of the requested scopes and is `0` when
-`granted` is `0`. Consent is per session and is never remembered.
+Exactly 2 bytes. `granted` is `0` or `1`. `scopesGranted` is a subset of the requested scopes, is
+non-zero when `granted` is `1`, and is `0` when `granted` is `0`. In Phase 6 the host only ever grants
+`Timeline`. Consent is per session and is never remembered.
 
-### AiConsentRevoked (112, reserved; either direction)
+### AiConsentRevoked (112; either direction)
 
-No payload (empty `data`). A host revoke is authoritative: the viewer stops using any `AiContext`
+No payload (empty `data`, exactly). A host revoke is authoritative: the viewer stops using any `AiContext`
 immediately. A viewer sends it to withdraw its own request or to end copilot use.
 
-### AiContext (113, reserved; host to viewer)
+### AiContext (113; host to viewer)
 
 ```
 [1 scope][4 seq, uint32][2 redactionCount, uint16][4 len, little-endian int32][len bytes UTF-8 redacted text]
@@ -438,7 +443,35 @@ immediately. A viewer sends it to withdraw its own request or to end copilot use
 Sent only while AI consent is active, and only for a scope the host granted. `scope` is `1`
 Timeline or `2` ScreenText. `len` is bounds-checked like every other 4-byte length (not negative,
 not beyond the buffer) and is at most 65536 bytes. The host records the exact text it sends on its
-own timeline. A viewer receiving `AiContext` with no active consent discards it.
+own timeline. A viewer receiving `AiContext` with no active consent for that scope discards it and records
+a Warning. `scope` must be exactly one of `1` or `2` (not `0` or `3`), `len` must not be negative, and
+trailing bytes are malformed. `seq` increments per send. `redactionCount` is the host's total replacements,
+clamped to 65535. In Phase 6 the host sends only `Timeline` context; `ScreenText` is on the wire but is
+never granted.
+
+### AiSummaryOffer (114; viewer to host)
+
+```
+[16 id][4 len, little-endian int32][len bytes UTF-8 summary text]
+```
+
+New in Phase 6. The viewer offers its own post-session (or mid-session) summary to the host. `len` is not
+negative and at most 32768 bytes; the text must be valid UTF-8 and there must be no trailing bytes. AI
+consent is **not** required (the text is the viewer's own and the host decides whether to open it), but the
+AiCopilot bit, approval and a live connection are. It is sent only on an explicit action by the expert and
+the host never displays it automatically.
+
+### Direction and gating of the AI messages
+
+| Type | Sent by | A receiver of the wrong direction |
+|---|---|---|
+| 110, 114 | viewer | the viewer drops it and records a Warning |
+| 111, 113 | host | the host drops it and records a Warning |
+| 112 | either | n/a |
+
+All of them are dropped by the host before approval and after disconnect, and ignored unless both Hellos
+advertise AiCopilot. A wrong-direction message is malformed: it is dropped, a Warning is recorded, and the
+connection stays up.
 
 ## Security posture
 

@@ -48,9 +48,17 @@ namespace PixelWizard.Protocol
         HelloAck      = 71,
         HelloRejected = 72,
 
-        // Phase 5: collaboration (Control plane, gated by the Hello Features byte; 101 and 110-113 stay reserved)
+        // Phase 5: collaboration (Control plane, gated by the Hello Features byte)
         AnnotationOp = 90,
         FreezeFrame  = 91,
-        BookmarkOp   = 100
+        BookmarkOp   = 100,
+        TimelineMarker = 101,
+
+        // Phase 6: AI copilot (Control plane, gated by PeerFeatures.AiCopilot)
+        AiConsentRequest  = 110,
+        AiConsentDecision = 111,
+        AiConsentRevoked  = 112,
+        AiContext         = 113,
+        AiSummaryOffer    = 114
     }
 }

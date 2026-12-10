@@ -56,7 +56,13 @@ namespace PixelWizard.Protocol
         None,
         Annotation,
         Freeze,
-        Bookmark
+        Bookmark,
+        Marker,
+        AiConsentRequest,
+        AiConsentDecision,
+        AiConsentRevoked,
+        AiContext,
+        AiSummaryOffer
     }
 
     public static class MessageDispatch
@@ -66,15 +72,27 @@ namespace PixelWizard.Protocol
             MessageType.AnnotationOp => CollaborationDispatchAction.Annotation,
             MessageType.FreezeFrame => CollaborationDispatchAction.Freeze,
             MessageType.BookmarkOp => CollaborationDispatchAction.Bookmark,
+            MessageType.TimelineMarker => CollaborationDispatchAction.Marker,
+            MessageType.AiConsentRequest => CollaborationDispatchAction.AiConsentRequest,
+            MessageType.AiConsentDecision => CollaborationDispatchAction.AiConsentDecision,
+            MessageType.AiConsentRevoked => CollaborationDispatchAction.AiConsentRevoked,
+            MessageType.AiContext => CollaborationDispatchAction.AiContext,
+            MessageType.AiSummaryOffer => CollaborationDispatchAction.AiSummaryOffer,
             _ => CollaborationDispatchAction.None
         };
+
+        /// <summary>True for the AI copilot messages (110-114), which the sessions route to the AI handlers, not the collaboration endpoint.</summary>
+        public static bool IsAiMessage(CollaborationDispatchAction a) => RequiredFeature(a) == PeerFeatures.AiCopilot;
 
         /// <summary>The Hello feature bit a collaboration action requires.</summary>
         public static PeerFeatures RequiredFeature(CollaborationDispatchAction action) => action switch
         {
             CollaborationDispatchAction.Annotation => PeerFeatures.Annotations,
             CollaborationDispatchAction.Freeze => PeerFeatures.FreezeFrame,
-            CollaborationDispatchAction.Bookmark => PeerFeatures.Bookmarks,
+            CollaborationDispatchAction.Bookmark or CollaborationDispatchAction.Marker => PeerFeatures.Bookmarks,
+            CollaborationDispatchAction.AiConsentRequest or CollaborationDispatchAction.AiConsentDecision
+                or CollaborationDispatchAction.AiConsentRevoked or CollaborationDispatchAction.AiContext
+                or CollaborationDispatchAction.AiSummaryOffer => PeerFeatures.AiCopilot,
             _ => PeerFeatures.None
         };
 
