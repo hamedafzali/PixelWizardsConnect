@@ -12,17 +12,21 @@ public class HelloFactoryTests
     public void HostHelloAdvertisesCollaborationFeatures(bool h264)
     {
         var hello = HelloFactory.Host(h264);
-        Assert.Equal(PeerFeatures.Annotations | PeerFeatures.FreezeFrame | PeerFeatures.Bookmarks, hello.Features);
+        Assert.Equal(PeerFeatures.Annotations | PeerFeatures.FreezeFrame | PeerFeatures.Bookmarks | PeerFeatures.AiCopilot, hello.Features);
         Assert.Equal(h264, (hello.Codecs & SupportedCodecs.H264) != 0);
     }
 
-    [Fact]
-    public void HostHelloNeverAdvertisesAiCopilot() =>
-        Assert.Equal(PeerFeatures.None, HelloFactory.Host(false).Features & PeerFeatures.AiCopilot);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HostHelloAdvertisesAiCopilot(bool h264) =>
+        Assert.Equal(PeerFeatures.AiCopilot, HelloFactory.Host(h264).Features & PeerFeatures.AiCopilot);
 
-    [Fact]
-    public void ViewerHelloAdvertisesNoFeatures() =>
-        Assert.Equal(PeerFeatures.None, HelloFactory.Viewer(true).Features);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ViewerHelloAdvertisesOnlyAiCopilot(bool h264) =>
+        Assert.Equal(PeerFeatures.AiCopilot, HelloFactory.Viewer(h264).Features);
 
     [Fact]
     public void FeaturesSurviveTheWireRoundTrip()
@@ -30,5 +34,7 @@ public class HelloFactoryTests
         var bytes = HelloFactory.Host(false).Serialize();
         var back = HelloMessage.Deserialize(bytes);
         Assert.Equal(HelloFactory.HostFeatures, back.Features);
+        var viewerBack = HelloMessage.Deserialize(HelloFactory.Viewer(false).Serialize());
+        Assert.Equal(HelloFactory.ViewerFeatures, viewerBack.Features);
     }
 }
