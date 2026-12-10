@@ -1,4 +1,5 @@
 using System;
+using System.Windows.Input;
 using ReactiveUI;
 using PixelWizard.AvaloniaClient.Services;
 using PixelWizard.Core.Ai;
@@ -52,9 +53,22 @@ public sealed class CopilotItemViewModel : ReactiveObject
     public string Label => AiWording.AiGeneratedLabel;
     public string AutomationName { get; }
 
+    // Set by the panel when the item is added. Copy writes to this computer's clipboard only.
+    public ICommand? CopyCommand { get; set; }
+    public ICommand? ShareCommand { get; set; }
+    public ICommand? SaveCommand { get; set; }
+
     private bool _canShare;
     /// <summary>True only for a summary while the session is connected. Set by the panel.</summary>
-    public bool CanShare { get => _canShare; set => this.RaiseAndSetIfChanged(ref _canShare, value); }
+    public bool CanShare
+    {
+        get => _canShare;
+        set { this.RaiseAndSetIfChanged(ref _canShare, value); this.RaisePropertyChanged(nameof(ShowShareHint)); }
+    }
+
+    /// <summary>A summary that cannot be shared right now says why, in place of a dead button.</summary>
+    public bool ShowShareHint => IsSummary && !_canShare;
+    public string ShareHint => ShareUnavailableText;
 
     private string _shareStatus = "";
     public string ShareStatus { get => _shareStatus; set { this.RaiseAndSetIfChanged(ref _shareStatus, value); this.RaisePropertyChanged(nameof(HasShareStatus)); } }

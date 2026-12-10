@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             x:Class="PixelWizard.AvaloniaClient.Views.CopilotPanelView"
+             x:DataType="vm:CopilotPanelViewModel"
+             AutomationProperties.Name="AI assistant">
+
+    <!-- The expert's AI copilot (DESIGN-SYSTEM 6b.6). Off until enabled. Enable only asks the other person.
+         Every answer is labelled AI-generated and can only be copied to this computer's own clipboard. -->
+    <Border Background="{StaticResource Brush.Surface}"
+            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1,0,0,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+
+            <StackPanel Grid.Row="0" Margin="14,12,14,8" Spacing="2">
+                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                <!-- Always visible: Off / Waiting / Allowed / Declined / Turned off by ... -->
+                <TextBlock x:Name="ConsentLine" Text="{Binding ConsentText}" FontSize="13" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Primary}"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="{Binding ConsentText}"/>
+                <TextBlock Text="{Binding ProviderLine}" FontSize="12" TextWrapping="Wrap"
+                           IsVisible="{Binding HasProvider}"
+                           Foreground="{StaticResource Brush.Text.Muted}"/>
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="14,0,14,12" Spacing="10">
+
+                    <!-- Settings: the expert's own. The key is never typed here, only the NAME of a variable that holds it. -->
+                    <StackPanel Spacing="6" IsEnabled="{Binding CanEditSettings}">
+                        <TextBlock Text="AI address" FontSize="12" Foreground="{StaticResource Brush.Text.Muted}"/>
+                        <TextBox Text="{Binding Endpoint, Mode=TwoWay}" FontSize="13"
+                                 AutomationProperties.Name="AI address"/>
+                        <TextBlock Text="Model name" FontSize="12" Foreground="{StaticResource Brush.Text.Muted}"/>
+                        <TextBox Text="{Binding Model, Mode=TwoWay}" FontSize="13"
+                                 AutomationProperties.Name="Model name"/>
+                        <TextBlock Text="Environment variable that holds the key (leave empty if none)" FontSize="12"
+                                   TextWrapping="Wrap" Foreground="{StaticResource Brush.Text.Muted}"/>
+                        <TextBox Text="{Binding KeyEnvName, Mode=TwoWay}" FontSize="13"
+                                 AutomationProperties.Name="Name of the environment variable that holds the API key"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="Primary" Content="Ask the other person to allow AI"
+                                Command="{Binding EnableCommand}"
+                                IsVisible="{Binding CanEditSettings}"
+                                AutomationProperties.Name="Ask the other person to allow the AI assistant"/>
+                        <Button Classes="Secondary" Content="Turn off AI assistant"
+                                Command="{Binding TurnOffCommand}"
+                                IsVisible="{Binding CanTurnOff}"
+                                AutomationProperties.Name="Turn off the AI assistant"/>
+                    </StackPanel>
+
+                    <!-- Live call: always visible and cancelable while the model is being called. -->
+                    <Border IsVisible="{Binding IsBusy}" Background="{StaticResource Brush.Surface.Input}"
+                            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Classes="Secondary" Content="Cancel"
+                                    Command="{Binding CancelCommand}"
+                                    AutomationProperties.Name="Cancel the AI call"/>
+                            <TextBlock Text="{Binding BusyText}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       Foreground="{StaticResource Brush.Text.Primary}"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Classes="Secondary" Content="Suggest next steps"
+                                Command="{Binding SuggestCommand}"
+                                AutomationProperties.Name="Suggest next steps"/>
+                        <Button Classes="Secondary" Content="Summarize"
+                                Command="{Binding SummarizeCommand}"
+                                AutomationProperties.Name="Summarize"/>
+                    </StackPanel>
+
+                    <!-- Plain cause plus retry. The session is not affected. -->
+                    <StackPanel IsVisible="{Binding HasMessage}" Spacing="6">
+                        <TextBlock Text="{Binding Message}" FontSize="13" TextWrapping="Wrap"
+                                   Foreground="{StaticResource Brush.Text.Primary}"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <Button Classes="Secondary" Content="Try again" HorizontalAlignment="Left"
+                                Command="{Binding RetryCommand}" IsVisible="{Binding HasRetry}"
+                                AutomationProperties.Name="Try the AI call again"/>
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CopilotItemViewModel">
+                                <Border Background="{StaticResource Brush.Surface.Input}"
+                                        BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                                        CornerRadius="8" Padding="10" Margin="0,0,0,8"
+                                        AutomationProperties.Name="{Binding AutomationName}">
+                                    <StackPanel Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                                                    CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" MaxWidth="230"
+                                                       Foreground="{StaticResource Brush.Text.Primary}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Body}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource Brush.Text.Primary}"/>
+                                        <!-- Read-only: it can be read and selected, never edited or run. -->
+                                        <TextBox Text="{Binding CommandText, Mode=OneWay}" IsReadOnly="True"
+                                                 IsVisible="{Binding HasCommandText}"
+                                                 FontFamily="Menlo,Consolas,monospace" FontSize="12"
+                                                 TextWrapping="Wrap"
+                                                 AutomationProperties.Name="Command text, read only"/>
+                                        <WrapPanel>
+                                            <Button Classes="Secondary" Content="Copy text" Margin="0,0,6,4"
+                                                    Command="{Binding CopyCommand}"
+                                                    ToolTip.Tip="Copy to this computer's clipboard"
+                                                    AutomationProperties.Name="Copy text to this computer's clipboard"/>
+                                            <Button Classes="Secondary" Content="Share summary with host" Margin="0,0,6,4"
+                                                    IsVisible="{Binding IsSummary}" IsEnabled="{Binding CanShare}"
+                                                    Command="{Binding ShareCommand}"
+                                                    AutomationProperties.Name="Share this summary with the host"/>
+                                            <Button Classes="Secondary" Content="Save to a file" Margin="0,0,6,4"
+                                                    IsVisible="{Binding IsSummary}"
+                                                    Command="{Binding SaveCommand}"
+                                                    AutomationProperties.Name="Save this summary to a file on this computer"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding ShareHint}" IsVisible="{Binding ShowShareHint}"
+                                                   FontSize="12" Foreground="{StaticResource Brush.Text.Muted}"/>
+                                        <TextBlock Text="{Binding ShareStatus}" IsVisible="{Binding HasShareStatus}"
+                                                   FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Brush.Text.Muted}"/>
+                                        <TextBlock Text="{Binding SaveStatus}" IsVisible="{Binding HasSaveStatus}"
+                                                   FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Brush.Text.Muted}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="2" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0" Padding="14,8">
+                <TextBlock Text="{Binding Footer}" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Muted}"/>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

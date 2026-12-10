@@ -381,7 +381,7 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
             if (purpose == CopilotPurpose.Suggest)
             {
                 var list = await svc.SuggestNextStepsAsync(null, cts.Token);
-                OnUi(() => { foreach (var s in list) Items.Add(new CopilotItemViewModel(s)); });
+                OnUi(() => { foreach (var s in list) Items.Add(Adopt(new CopilotItemViewModel(s))); });
             }
             else
             {
@@ -403,7 +403,16 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
         RaiseAll();
     }
 
-    private CopilotItemViewModel NewSummaryItem(AiSummary s) => new(s) { CanShare = IsConnected };
+    private CopilotItemViewModel NewSummaryItem(AiSummary s) => Adopt(new CopilotItemViewModel(s) { CanShare = IsConnected });
+
+    // Gives the item its three buttons. Each goes through the panel, so each stays local or explicit.
+    private CopilotItemViewModel Adopt(CopilotItemViewModel item)
+    {
+        item.CopyCommand = ReactiveCommand.Create(() => Copy(item));
+        item.ShareCommand = ReactiveCommand.CreateFromTask(() => ShareAsync(item));
+        item.SaveCommand = ReactiveCommand.CreateFromTask(() => SaveAsync(item));
+        return item;
+    }
 
     /// <summary>Plain cause, no codes. The session is not touched by any of these.</summary>
     public static string StatusText(CopilotStatus status) => status switch
