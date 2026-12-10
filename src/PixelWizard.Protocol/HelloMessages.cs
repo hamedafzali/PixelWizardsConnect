@@ -17,7 +17,7 @@ namespace PixelWizard.Protocol
     /// phone with no mouse/keyboard, which the current always-present IInputInjector model
     /// can't express -- can say so up front, instead of a viewer discovering it by sending
     /// input messages into the void. Nothing in this codebase produces ShareOnly yet
-    /// (that's the Phase 6 Flutter client); this only makes it representable and respected.
+    /// (that's the Phase 8 Flutter client); this only makes it representable and respected.
     /// </summary>
     public enum PeerRole : byte
     {
