@@ -105,16 +105,20 @@ public class App : Application
             _vm.Host.ShowViewingBadgeCallback = () =>
             {
                 if (_badgeWindow != null) return;
-                _badgeWindow = new ViewingBadgeWindow();
+                _badgeWindow = new ViewingBadgeWindow { DataContext = _vm.Host };
 
-                // Position at top-right of primary screen.
-                var screen = _mainWindow.Screens?.Primary;
-                if (screen != null)
+                // Anchored to the top-right of the primary screen; re-anchored when the controls change its size.
+                var badge = _badgeWindow;
+                void Anchor()
                 {
-                    int x = screen.WorkingArea.X + screen.WorkingArea.Width  - 230;
+                    var screen = _mainWindow.Screens?.Primary;
+                    if (screen == null) return;
+                    double k = badge.RenderScaling;
+                    int x = screen.WorkingArea.X + screen.WorkingArea.Width - (int)(badge.Bounds.Width * k) - 10;
                     int y = screen.WorkingArea.Y + 10;
-                    _badgeWindow.Position = new PixelPoint(x, y);
+                    badge.Position = new PixelPoint(x, y);
                 }
+                badge.SizeChanged += (_, _) => Anchor();
 
                 _badgeWindow.Show();
                 PublishBadgeBounds();

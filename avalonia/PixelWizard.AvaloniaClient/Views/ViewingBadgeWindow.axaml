@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
         x:Class="PixelWizard.AvaloniaClient.Views.ViewingBadgeWindow"
+        x:DataType="vm:HostViewModel"
         Title=""
-        Width="220" Height="48"
-        MinWidth="220" MinHeight="48"
-        MaxWidth="220" MaxHeight="48"
+        SizeToContent="WidthAndHeight"
+        MinWidth="220"
         CanResize="False"
         ShowInTaskbar="False"
         SystemDecorations="None"
@@ -14,12 +15,43 @@
         AutomationProperties.Name="Screen is being shared indicator">
 
     <Border Background="#CC1F1F1F" CornerRadius="10" Padding="14,10">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Ellipse Width="9" Height="9" Fill="#EF4444" VerticalAlignment="Center"/>
-            <TextBlock Text="Screen is being shared"
-                       FontSize="12" FontWeight="SemiBold"
-                       Foreground="White"
-                       VerticalAlignment="Center"/>
+        <StackPanel Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Ellipse Width="9" Height="9" Fill="#EF4444" VerticalAlignment="Center"/>
+                <TextBlock Text="Screen is being shared"
+                           FontSize="12" FontWeight="SemiBold"
+                           Foreground="White"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- Helper drawing: one-action hide and clear (DESIGN-SYSTEM 6b.2 rule 5). Plain buttons, no global hotkeys. -->
+            <StackPanel Spacing="6" IsVisible="{Binding ShowDrawingControls}">
+                <TextBlock Text="Your helper is drawing on your screen"
+                           IsVisible="{Binding HelperIsDrawing}"
+                           FontSize="11" Foreground="White"
+                           AutomationProperties.Name="Your helper is drawing on your screen"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="Secondary" Content="{Binding ToggleDrawingsLabel}"
+                            Height="24" FontSize="11" Padding="10,0"
+                            Command="{Binding ToggleDrawingsCommand}"
+                            AutomationProperties.Name="{Binding ToggleDrawingsAutomationName}"/>
+                    <Button Classes="Secondary" Content="Clear drawings"
+                            Height="24" FontSize="11" Padding="10,0"
+                            Command="{Binding ClearDrawingsCommand}"
+                            AutomationProperties.Name="Clear all drawings"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Freeze indicator: a small labelled chip in the badge area, never a full-screen overlay. -->
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowFreezeIndicator}">
+                <TextBlock Text="{Binding FreezeIndicatorText}"
+                           FontSize="11" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"
+                           AutomationProperties.Name="{Binding FreezeIndicatorText}"/>
+                <Button Classes="Secondary" Content="Unfreeze"
+                        Height="24" FontSize="11" Padding="10,0"
+                        Command="{Binding UnfreezeCommand}"
+                        AutomationProperties.Name="Unfreeze the picture"/>
+            </StackPanel>
         </StackPanel>
     </Border>
 </Window>

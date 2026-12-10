@@ -13,6 +13,16 @@
                     Command="{Binding Host.StopHostCommand}"
                     AutomationProperties.Name="Stop hosting session"
                     Margin="0,0,0,0"/>
+            <Button DockPanel.Dock="Right" Classes="Secondary" Content="Clear drawings"
+                    Height="24" FontSize="11" Padding="12,0" Margin="0,0,8,0"
+                    IsVisible="{Binding Host.ShowDrawingControls}"
+                    Command="{Binding Host.ClearDrawingsCommand}"
+                    AutomationProperties.Name="Clear all drawings"/>
+            <Button DockPanel.Dock="Right" Classes="Secondary" Content="{Binding Host.ToggleDrawingsLabel}"
+                    Height="24" FontSize="11" Padding="12,0" Margin="0,0,8,0"
+                    IsVisible="{Binding Host.ShowDrawingControls}"
+                    Command="{Binding Host.ToggleDrawingsCommand}"
+                    AutomationProperties.Name="{Binding Host.ToggleDrawingsAutomationName}"/>
             <TextBlock DockPanel.Dock="Right"
                        Text="Hover screen to capture keyboard"
                        FontSize="11"

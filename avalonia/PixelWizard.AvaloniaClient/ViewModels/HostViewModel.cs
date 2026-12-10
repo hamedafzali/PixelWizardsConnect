@@ -60,6 +60,11 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         StopHostCommand           = ReactiveCommand.Create(Stop);
         CopyCodeCommand           = ReactiveCommand.Create(CopyCode);
         ToggleSessionNotesCommand = ReactiveCommand.Create(() => { SessionNotesVisible = !SessionNotesVisible; });
+        ToggleDrawingsCommand     = ReactiveCommand.Create(() => { if (Overlay.IsVisible) Overlay.Hide(); else Overlay.Show(); });
+        ClearDrawingsCommand      = ReactiveCommand.CreateFromTask(async () => { await Overlay.ClearAll(); });
+        UnfreezeCommand           = ReactiveCommand.CreateFromTask(async () => { await Overlay.Unfreeze(); });
+        // Overlay events come from transport threads; the bound properties change on the UI thread.
+        Overlay.Changed += () => _ui.Post(RaiseOverlayProperties);
 
         if (!string.IsNullOrWhiteSpace(_settings.LastRouterAddress))
             HostRouterAddress = _settings.LastRouterAddress;
@@ -163,7 +168,37 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     public Action? ShowViewingBadgeCallback { get; set; }
     public Action? HideViewingBadgeCallback { get; set; }
 
+    // ── Annotation overlay controls (session bar / badge) ─────────────────────
+
+    /// <summary>The drawing controls exist only while an approved session is attached.</summary>
+    public bool ShowDrawingControls => Overlay.IsActive;
+    public bool DrawingsHidden => !Overlay.IsVisible;
+    public string ToggleDrawingsLabel => Overlay.IsVisible ? "Hide drawings" : "Show drawings";
+    public string ToggleDrawingsAutomationName => Overlay.IsVisible
+        ? "Hide the helper's drawings on this screen" : "Show the helper's drawings on this screen";
+    public bool HelperIsDrawing => Overlay.HelperIsDrawing;
+    public bool ShowFreezeIndicator => Overlay.IsFrozen;
+    public string FreezeIndicatorText => Overlay.FreezeIndicatorText ?? "";
+
+    private void RaiseOverlayProperties()
+    {
+        this.RaisePropertyChanged(nameof(ShowDrawingControls));
+        this.RaisePropertyChanged(nameof(DrawingsHidden));
+        this.RaisePropertyChanged(nameof(ToggleDrawingsLabel));
+        this.RaisePropertyChanged(nameof(ToggleDrawingsAutomationName));
+        this.RaisePropertyChanged(nameof(HelperIsDrawing));
+        this.RaisePropertyChanged(nameof(ShowFreezeIndicator));
+        this.RaisePropertyChanged(nameof(FreezeIndicatorText));
+    }
+
     // ── Commands ──────────────────────────────────────────────────────────────
+
+    /// <summary>Host-local: stops or resumes drawing the helper's marks here. Never changes the shared board.</summary>
+    public ReactiveCommand<Unit, Unit> ToggleDrawingsCommand { get; }
+    /// <summary>Removes every drawing for both sides (the viewer sees a clear-all).</summary>
+    public ReactiveCommand<Unit, Unit> ClearDrawingsCommand  { get; }
+    /// <summary>Ends a shared freeze-frame.</summary>
+    public ReactiveCommand<Unit, Unit> UnfreezeCommand       { get; }
 
     public ReactiveCommand<Unit, Unit> StartDirectHostCommand    { get; }
     public ReactiveCommand<Unit, Unit> RegisterHostCommand       { get; }
