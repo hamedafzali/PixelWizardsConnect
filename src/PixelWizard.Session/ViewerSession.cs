@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using PixelWizard.Core.Collaboration;
 using PixelWizard.Core.Interfaces;
 using PixelWizard.Core.Timeline;
 using PixelWizard.Protocol;
@@ -39,6 +40,8 @@ public sealed class ViewerSession : IDisposable
     private bool _awaitingHelloResponse;
     // HandshakeOk arrived and nothing has since (see ApprovalPendingAtDisconnect).
     private bool _awaitingApproval;
+    private readonly CollaborationEndpoint _collab;
+    private volatile HelloMessage? _peerHello;
 
     /// <summary>Append-only record of this session's lifecycle and errors (never secrets or content).</summary>
     public ISessionTimeline Timeline { get; }
@@ -61,12 +64,18 @@ public sealed class ViewerSession : IDisposable
         ISessionTimeline? timeline = null)
     {
         Timeline = timeline ?? new SessionTimeline();
+        _collab = new CollaborationEndpoint(ParticipantRole.Viewer, Timeline);
+        _collab.Annotations.Changed += () => AnnotationsChanged?.Invoke();
+        _collab.Bookmarks.Changed += () => BookmarksChanged?.Invoke();
+        _collab.FreezeChanged += f => FreezeChanged?.Invoke(f);
         if (transportFactory == null) throw new ArgumentNullException(nameof(transportFactory));
         _transport = transportFactory() ?? throw new InvalidOperationException("transportFactory returned null");
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _sessionSecret = sessionSecret;
         _transport.Connected += async () =>
         {
+            _peerHello = null;
+            _collab.Reset();
             _awaitingHelloResponse = true;
             await _transport.SendMessageAsync(new NetworkMessage
             {
@@ -174,6 +183,15 @@ public sealed class ViewerSession : IDisposable
         // Hello-aware, regardless of what it turns out to be.
         _awaitingHelloResponse = false;
 
+        // Collaboration from the host: only when both peers advertised the matching Hello feature bit.
+        var collab = MessageDispatch.ClassifyCollaboration(msg.Type);
+        if (collab != CollaborationDispatchAction.None)
+        {
+            _awaitingApproval = false; // anything after HandshakeOk means the host approved
+            if (CollaborationAvailable(MessageDispatch.RequiredFeature(collab))) _collab.Receive(msg);
+            return;
+        }
+
         var action = MessageDispatch.ClassifyForViewer(msg.Type);
         _awaitingApproval = action == ViewerDispatchAction.HandshakeAcknowledged;
 
@@ -187,6 +205,7 @@ public sealed class ViewerSession : IDisposable
                 break;
             case ViewerDispatchAction.HostHelloAck:
                 var hostHello = HelloMessage.Deserialize(msg.Data);
+                _peerHello = hostHello;
                 _ = _transport.SendMessageAsync(new NetworkMessage
                 {
                     Type = MessageType.Handshake,
@@ -220,6 +239,42 @@ public sealed class ViewerSession : IDisposable
                 break;
         }
     }
+
+    // ---- Collaboration (Phase 5) ----
+
+    public AnnotationBoard Annotations => _collab.Annotations;
+    public FreezeState Freeze => _collab.Freeze;
+    public BookmarkBook Bookmarks => _collab.Bookmarks;
+
+    public event Action? AnnotationsChanged;
+    public event Action<FreezeState>? FreezeChanged;
+    public event Action? BookmarksChanged;
+
+    private bool CollaborationAvailable(PeerFeatures feature) =>
+        _transport.IsConnected && HelloMessage.BothSupport(_ourHello, _peerHello, feature);
+
+    // Optimistic: applied to the local board first, then sent. A host clear/remove reconciles it through the same board.
+    private Task<ApplyResult> Collab(PeerFeatures feature, Func<CollabOutcome> action)
+    {
+        if (!CollaborationAvailable(feature)) return Task.FromResult(ApplyResult.Rejected_Unavailable);
+        var o = action();
+        return o.Message == null ? Task.FromResult(o.Result) : SendThen(o);
+    }
+
+    private async Task<ApplyResult> SendThen(CollabOutcome o)
+    {
+        await _transport.SendMessageAsync(o.Message!).ConfigureAwait(false);
+        return o.Result;
+    }
+
+    public Task<ApplyResult> AddAnnotationAsync(Annotation a) => Collab(PeerFeatures.Annotations, () => _collab.AddAnnotation(a));
+    public Task<ApplyResult> UpdateAnnotationAsync(Annotation a) => Collab(PeerFeatures.Annotations, () => _collab.UpdateAnnotation(a));
+    public Task<ApplyResult> RemoveAnnotationAsync(Guid id) => Collab(PeerFeatures.Annotations, () => _collab.RemoveAnnotation(id));
+    public Task<ApplyResult> ClearAllAnnotationsAsync() => Collab(PeerFeatures.Annotations, () => _collab.ClearAllAnnotations());
+    public Task<ApplyResult> SetFreezeAsync(bool on, FrameRef? frame = null) => Collab(PeerFeatures.FreezeFrame, () => _collab.SetFreeze(on, frame));
+    public Task<ApplyResult> AddBookmarkAsync(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.AddBookmark(b));
+    public Task<ApplyResult> UpdateBookmarkAsync(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.UpdateBookmark(b));
+    public Task<ApplyResult> RemoveBookmarkAsync(Guid id) => Collab(PeerFeatures.Bookmarks, () => _collab.RemoveBookmark(id));
 
     public void Dispose() => _transport.Dispose();
 }

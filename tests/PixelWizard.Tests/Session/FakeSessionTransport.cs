@@ -26,6 +26,8 @@ public class FakeSessionTransport : ITcpSessionTransport
     public int DisconnectCallCount { get; private set; }
     public bool Disposed { get; private set; }
     public NetworkMessage? LastSentMessage { get; private set; }
+    /// <summary>Every message passed to <see cref="SendMessageAsync"/>, in order.</summary>
+    public System.Collections.Generic.List<NetworkMessage> SentMessages { get; } = new();
     public (string Host, int Port, bool UseTls)? LastConnectArgs { get; private set; }
     public (int Port, bool UseTls)? LastStartServerArgs { get; private set; }
 
@@ -60,6 +62,7 @@ public class FakeSessionTransport : ITcpSessionTransport
     public Task SendMessageAsync(NetworkMessage message)
     {
         LastSentMessage = message;
+        SentMessages.Add(message);
         return Task.CompletedTask;
     }
 

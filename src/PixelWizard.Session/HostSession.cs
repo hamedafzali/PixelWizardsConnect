@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using PixelWizard.Core.Collaboration;
 using PixelWizard.Core.Interfaces;
 using PixelWizard.Core.Timeline;
 using PixelWizard.Protocol;
@@ -44,6 +45,7 @@ public sealed class HostSession : IDisposable
     // nothing is sent to the viewer and nothing it sends is acted on -- otherwise a viewer
     // could watch the screen, or click the host's own consent dialog, while it is open.
     private volatile bool _approved;
+    private readonly CollaborationEndpoint _collab;
     private HelloMessage? _peerHello;
     private IHostVideoPipeline? _video;
     private volatile bool _videoActive;
@@ -70,6 +72,10 @@ public sealed class HostSession : IDisposable
         ISessionTimeline? timeline = null)
     {
         Timeline = timeline ?? new SessionTimeline();
+        _collab = new CollaborationEndpoint(ParticipantRole.Host, Timeline);
+        _collab.Annotations.Changed += () => AnnotationsChanged?.Invoke();
+        _collab.Bookmarks.Changed += () => BookmarksChanged?.Invoke();
+        _collab.FreezeChanged += f => FreezeChanged?.Invoke(f);
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _expectedSessionSecret = expectedSessionSecret;
@@ -78,6 +84,7 @@ public sealed class HostSession : IDisposable
             _helloComplete = false;
             _handshakeComplete = false;
             _approved = false;
+            _collab.Reset();
             LogInfo(SessionEventKind.Connected, "Viewer transport connected", SessionEventSource.System);
             Connected?.Invoke();
         };
@@ -278,6 +285,16 @@ public sealed class HostSession : IDisposable
 
         PostHandshakeMessageReceived?.Invoke();
 
+        // Collaboration (annotations, freeze, bookmarks): reaches here only after approval, so everything
+        // before approval is dropped above exactly like input. It is additionally dropped after disconnect and
+        // unless both peers advertised the matching Hello feature bit. No input type is involved on this path.
+        var collab = MessageDispatch.ClassifyCollaboration(msg.Type);
+        if (collab != CollaborationDispatchAction.None)
+        {
+            if (CollaborationAvailable(MessageDispatch.RequiredFeature(collab))) _collab.Receive(msg);
+            return;
+        }
+
         // What to do with this message is a pure function of its MessageType
         // (MessageDispatch.ClassifyForHost, exhaustively unit tested in
         // MessageDispatchTests) -- only how each category is carried out below still
@@ -320,6 +337,49 @@ public sealed class HostSession : IDisposable
                 break;
         }
     }
+
+    // ---- Collaboration (Phase 5) ----
+
+    /// <summary>Annotations on the host's screen, from either peer. Reset when a new viewer connects.</summary>
+    public AnnotationBoard Annotations => _collab.Annotations;
+    /// <summary>Shared freeze-frame state.</summary>
+    public FreezeState Freeze => _collab.Freeze;
+    /// <summary>Bookmarks from either peer (author-only edits).</summary>
+    public BookmarkBook Bookmarks => _collab.Bookmarks;
+
+    public event Action? AnnotationsChanged;
+    public event Action<FreezeState>? FreezeChanged;
+    public event Action? BookmarksChanged;
+
+    /// <summary>True when collaboration messages of this kind are accepted and sent: approved, connected, and both Hello advertised the bit.</summary>
+    private bool CollaborationAvailable(PeerFeatures feature) =>
+        _approved && _transport.IsConnected && HelloMessage.BothSupport(_ourHello, _peerHello, feature);
+
+    private Task<ApplyResult> Collab(PeerFeatures feature, Func<CollabOutcome> action)
+    {
+        if (!CollaborationAvailable(feature)) return Task.FromResult(ApplyResult.Rejected_Unavailable);
+        var o = action();
+        if (o.Message == null) return Task.FromResult(o.Result);
+        return SendThen(o);
+    }
+
+    private async Task<ApplyResult> SendThen(CollabOutcome o)
+    {
+        await _transport.SendMessageAsync(o.Message!).ConfigureAwait(false);
+        return o.Result;
+    }
+
+    /// <summary>Adds a host-authored annotation and sends it to the viewer. Not applied at all unless collaboration is available.</summary>
+    public Task<ApplyResult> AddAnnotation(Annotation a) => Collab(PeerFeatures.Annotations, () => _collab.AddAnnotation(a));
+    public Task<ApplyResult> UpdateAnnotation(Annotation a) => Collab(PeerFeatures.Annotations, () => _collab.UpdateAnnotation(a));
+    /// <summary>Removes any annotation (the host may remove the viewer's too) and tells the viewer.</summary>
+    public Task<ApplyResult> RemoveAnnotation(Guid id) => Collab(PeerFeatures.Annotations, () => _collab.RemoveAnnotation(id));
+    /// <summary>Clears every annotation locally and sends clear-all to the viewer.</summary>
+    public Task<ApplyResult> ClearAllAnnotations() => Collab(PeerFeatures.Annotations, () => _collab.ClearAllAnnotations());
+    public Task<ApplyResult> SetFreeze(bool on, FrameRef? frame = null) => Collab(PeerFeatures.FreezeFrame, () => _collab.SetFreeze(on, frame));
+    public Task<ApplyResult> AddBookmark(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.AddBookmark(b));
+    public Task<ApplyResult> UpdateBookmark(Bookmark b) => Collab(PeerFeatures.Bookmarks, () => _collab.UpdateBookmark(b));
+    public Task<ApplyResult> RemoveBookmark(Guid id) => Collab(PeerFeatures.Bookmarks, () => _collab.RemoveBookmark(id));
 
     private void HandleHello(NetworkMessage msg)
     {
