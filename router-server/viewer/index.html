@@ -3,11 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
 <title>PixelWizard Connect viewer</title>
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="viewer.css">
+<script type="module" src="app.js"></script>
 </head>
 <body>
-<main><h1>PixelWizard Connect viewer</h1></main>
-<script type="module" src="app.js"></script>
+<a class="skip-link" href="#stage">Skip to the shared screen</a>
+
+<header class="topbar">
+  <h1 class="brand">PixelWizard Connect</h1>
+  <p id="status-pill" class="pill pill-idle"><span class="pill-dot" aria-hidden="true"></span><span id="status-pill-text">Not connected</span></p>
+  <p id="session-timer" class="timer" hidden><span class="visually-hidden">Session time </span><span id="timer-text">0:00</span></p>
+  <button id="disconnect" class="btn btn-quiet" type="button" hidden>Disconnect</button>
+</header>
+
+<div id="live-region" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<main class="workspace" id="workspace">
+  <!-- Enter code -->
+  <section id="screen-connect" class="card center-card" aria-labelledby="connect-title">
+    <h2 id="connect-title">Join a session</h2>
+    <p class="muted">Enter the six-character code the person you are helping can see on their screen.</p>
+    <form id="connect-form" autocomplete="off" novalidate>
+      <label for="code-input" class="field-label">Session code</label>
+      <input id="code-input" class="code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" maxlength="10" aria-describedby="code-hint code-error" placeholder="K7Q2MX">
+      <p id="code-hint" class="hint">Letters A to Z and numbers 2 to 9. Spaces and dashes are ignored.</p>
+      <p id="code-error" class="field-error" role="alert"></p>
+      <button id="connect-button" class="btn btn-primary" type="submit">Connect</button>
+    </form>
+  </section>
+
+  <!-- Connecting / waiting / ended: one card, text swapped by app.js -->
+  <section id="screen-progress" class="card center-card" aria-labelledby="progress-title" hidden>
+    <div id="progress-spinner" class="spinner" aria-hidden="true"></div>
+    <h2 id="progress-title" tabindex="-1">Connecting</h2>
+    <p id="progress-detail" class="muted"></p>
+    <ol id="progress-steps" class="steps" aria-label="Connection steps">
+      <li data-step="signaling">Reach the router</li>
+      <li data-step="negotiating">Connect to the host</li>
+      <li data-step="handshaking">Say hello</li>
+      <li data-step="waiting">Wait for the host to allow</li>
+    </ol>
+    <div class="row">
+      <button id="progress-cancel" class="btn btn-quiet" type="button">Cancel</button>
+      <button id="progress-retry" class="btn btn-primary" type="button" hidden>Enter a new code</button>
+    </div>
+  </section>
+
+  <!-- Live -->
+  <div id="screen-live" class="live" hidden>
+    <div class="live-main">
+      <div id="banner-area" class="banner-area"></div>
+      <div id="stage" class="stage" tabindex="-1" aria-label="Shared screen">
+        <canvas id="screen" class="media" hidden></canvas>
+        <video id="video" class="media" muted playsinline autoplay hidden></video>
+      </div>
+    </div>
+
+    <aside id="side" class="side" aria-label="Session details">
+      <div class="tabs" role="tablist" aria-label="Side panel">
+        <button id="tab-timeline" class="tab" role="tab" type="button" aria-selected="true" aria-controls="pane-timeline">Timeline</button>
+      </div>
+      <section id="pane-timeline" class="pane" role="tabpanel" aria-labelledby="tab-timeline">
+        <div class="pane-head">
+          <label class="check"><input id="errors-only" type="checkbox"> Errors only</label>
+        </div>
+        <p id="timeline-empty" class="muted pad">Nothing has happened yet. Events appear as the session goes on.</p>
+        <ol id="timeline-list" class="timeline" role="log" aria-label="Session timeline" aria-live="off" tabindex="0"></ol>
+      </section>
+    </aside>
+  </div>
+</main>
 </body>
 </html>

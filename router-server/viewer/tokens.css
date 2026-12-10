@@ -1,0 +1,135 @@
+/* Design tokens, mirrored from avalonia/PixelWizard.AvaloniaClient/Styles/{Colors,Spacing,Radius,Typography}.axaml.
+   The light theme uses the Avalonia values unchanged. The dark theme reuses the Avalonia dark
+   surfaces (Sidebar.Bg, Sidebar.Surface, Text.OnDark) and three lighter accents for contrast on dark. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Brush.* */
+  --primary: #2563EB;            /* Brush.Primary */
+  --primary-hover: #1D4ED8;      /* Brush.Primary.Hover */
+  --primary-pressed: #1E40AF;    /* Brush.Primary.Pressed */
+  --on-primary: #FFFFFF;
+  --app-bg: #F8FAFC;             /* Brush.App.Bg */
+  --surface: #FFFFFF;            /* Brush.Surface */
+  --surface-subtle: #F8FAFC;     /* Brush.Surface.Subtle */
+  --surface-input: #F9FAFB;      /* Brush.Surface.Input */
+  --border: #E2E8F0;             /* Brush.Border */
+  --border-strong: #64748B;      /* Brush.Neutral.500, input boundaries need 3:1 */
+  --focus: #2563EB;              /* Brush.Border.Focus */
+  --text: #0F172A;               /* Brush.Text.Primary */
+  --text-secondary: #374151;     /* Brush.Text.Secondary */
+  --text-muted: #64748B;         /* Brush.Text.Muted */
+  --success: #16A34A;            /* Brush.Success */
+  --success-bg: #F0FDF4;
+  --success-text: #065F46;       /* Brush.Success.Text */
+  --error: #DC2626;              /* Brush.Error */
+  --error-bg: #FFF1F2;
+  --error-border: #FECACA;
+  --warning: #D97706;            /* Brush.Warning */
+  --warning-bg: #FFFBEB;
+  --warning-border: #FDE68A;
+  --warning-text: #92400E;       /* Brush.Warning.Text */
+  --info: #3B82F6;               /* Brush.Info */
+  --info-bg: #EFF6FF;
+  --info-border: #BFDBFE;
+  --info-text: #1D4ED8;          /* Brush.Info.Text */
+  --toolbar-bg: #0F172A;         /* Brush.Toolbar.Bg */
+  --toolbar-surface: #1E293B;    /* Brush.Toolbar.Surface */
+  --toolbar-hover: #334155;      /* Brush.Toolbar.Hover */
+  --toolbar-text: #E2E8F0;       /* Brush.Toolbar.Text */
+  --toolbar-focus: #93C5FD;
+  --screen-bg: #020617;          /* Brush.Screen.Bg */
+  --scrim: rgba(15, 23, 42, 0.8); /* Brush.Overlay.Scrim */
+
+  /* Typography.axaml: Xs 11, Sm 12, Base 13, Md 15, Lg 18, Xl 24, Code 28 */
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.75rem;
+  --fs-base: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-code: 1.75rem;
+
+  /* Spacing.axaml and Radius.axaml */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --target: 32px; /* Pro Workbench minimum pointer target (DESIGN-SYSTEM 6a) */
+
+  /* Annotation palette, indexed 0..5 on the wire (DESIGN-SYSTEM 6b.1). Deliberately not red:
+     the session-active color is reserved. Marks are drawn with a dark halo so they read on any frame. */
+  --ann-0: #F97316;
+  --ann-1: #06B6D4;
+  --ann-2: #D946EF;
+  --ann-3: #EAB308;
+  --ann-4: #84CC16;
+  --ann-5: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --app-bg: #0F172A;           /* Brush.Sidebar.Bg */
+    --surface: #1E293B;          /* Brush.Sidebar.Surface */
+    --surface-subtle: #172033;
+    --surface-input: #0F172A;
+    --border: #334155;           /* Brush.Toolbar.Hover */
+    --border-strong: #94A3B8;    /* Brush.Text.OnDarkMuted */
+    --focus: #93C5FD;
+    --text: #F1F5F9;             /* Brush.Text.OnDark */
+    --text-secondary: #CBD5E1;   /* Brush.Neutral.300 */
+    --text-muted: #94A3B8;       /* Brush.Text.OnDarkMuted */
+    --success-bg: #14532D;       /* Brush.Badge.Keyboard.Bg */
+    --success-text: #6EE7B7;     /* Brush.Badge.Keyboard.Text */
+    --error: #F87171;
+    --error-bg: #3B1219;
+    --error-border: #7F1D1D;
+    --warning: #FBBF24;
+    --warning-bg: #3A2A07;
+    --warning-border: #78350F;
+    --warning-text: #FCD34D;
+    --info: #60A5FA;
+    --info-bg: #172554;
+    --info-border: #1E40AF;
+    --info-text: #BFDBFE;
+    --toolbar-bg: #020617;
+    --scrim: rgba(2, 6, 23, 0.85);
+  }
+}
+
+:root[data-theme="dark"] {
+  --app-bg: #0F172A;
+  --surface: #1E293B;
+  --surface-subtle: #172033;
+  --surface-input: #0F172A;
+  --border: #334155;
+  --border-strong: #94A3B8;
+  --focus: #93C5FD;
+  --text: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --success-bg: #14532D;
+  --success-text: #6EE7B7;
+  --error: #F87171;
+  --error-bg: #3B1219;
+  --error-border: #7F1D1D;
+  --warning: #FBBF24;
+  --warning-bg: #3A2A07;
+  --warning-border: #78350F;
+  --warning-text: #FCD34D;
+  --info: #60A5FA;
+  --info-bg: #172554;
+  --info-border: #1E40AF;
+  --info-text: #BFDBFE;
+  --toolbar-bg: #020617;
+  --scrim: rgba(2, 6, 23, 0.85);
+}
