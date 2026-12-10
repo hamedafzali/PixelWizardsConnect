@@ -1,7 +1,9 @@
 using System;
 using System.Text;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using PixelWizard.Core.Interfaces;
+using PixelWizard.Core.Timeline;
 using PixelWizard.Protocol;
 
 namespace PixelWizard.Session;
@@ -47,8 +49,27 @@ public sealed class HostSession : IDisposable
     private volatile bool _videoActive;
     private readonly object _videoGate = new();
 
-    public HostSession(ISessionTransport transport, HelloMessage ourHello, string expectedSessionSecret = "")
+    /// <summary>Append-only record of this session's lifecycle, consent and errors (never secrets or content).</summary>
+    public ISessionTimeline Timeline { get; }
+
+    private void Log(SessionEventSource src, SessionEventKind kind, SessionEventSeverity sev,
+        SessionEventSensitivity sens, string message, IReadOnlyDictionary<string, string>? fields = null)
     {
+        try { Timeline.Append(src, kind, sev, sens, message, fields); } catch { }
+    }
+
+    private void LogInfo(SessionEventKind kind, string message, SessionEventSource src = SessionEventSource.Host) =>
+        Log(src, kind, SessionEventSeverity.Info, SessionEventSensitivity.Public, message);
+
+    private void LogException(SessionEventKind kind, Exception ex) =>
+        Log(SessionEventSource.System, kind, SessionEventSeverity.Error, SessionEventSensitivity.Personal,
+            kind == SessionEventKind.TransportError ? "Transport error" : "Handler error",
+            new Dictionary<string, string> { ["type"] = ex.GetType().FullName ?? ex.GetType().Name, ["message"] = ex.Message });
+
+    public HostSession(ISessionTransport transport, HelloMessage ourHello, string expectedSessionSecret = "",
+        ISessionTimeline? timeline = null)
+    {
+        Timeline = timeline ?? new SessionTimeline();
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _expectedSessionSecret = expectedSessionSecret;
@@ -57,15 +78,17 @@ public sealed class HostSession : IDisposable
             _helloComplete = false;
             _handshakeComplete = false;
             _approved = false;
+            LogInfo(SessionEventKind.Connected, "Viewer transport connected", SessionEventSource.System);
             Connected?.Invoke();
         };
         _transport.Disconnected += () =>
         {
             StopVideo();
+            LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
         };
-        _transport.Error += ex => Error?.Invoke(ex);
-        _transport.HandlerError += ex => HandlerError?.Invoke(ex);
+        _transport.Error += ex => { LogException(SessionEventKind.TransportError, ex); Error?.Invoke(ex); };
+        _transport.HandlerError += ex => { LogException(SessionEventKind.HandlerError, ex); HandlerError?.Invoke(ex); };
         _transport.BytesReceived += n => BytesReceived?.Invoke(n);
         _transport.BytesSent += n => BytesSent?.Invoke(n);
         _transport.MessageReceived += OnTransportMessageReceived;
@@ -92,6 +115,11 @@ public sealed class HostSession : IDisposable
         // session that then switches to video.
         StartVideoIfAgreed();
         _approved = true;
+        LogInfo(SessionEventKind.Approved, "Viewer approved");
+        var path = new Dictionary<string, string> { ["path"] = _videoActive ? "h264" : "jpeg" };
+        if (VideoFallbackReason != null) path["fallbackReason"] = VideoFallbackReason;
+        Log(SessionEventSource.Host, SessionEventKind.MediaPathSelected, SessionEventSeverity.Info,
+            SessionEventSensitivity.Public, "Media path selected", path);
         Approved?.Invoke();
     }
 
@@ -162,7 +190,12 @@ public sealed class HostSession : IDisposable
     /// </summary>
     public async Task<bool> ResolveConsentAsync(Func<string, Task<bool>>? decider, string viewer)
     {
-        if (await ConsentGate.DecideAsync(decider, viewer)) Approve();
+        Log(SessionEventSource.Host, SessionEventKind.ConsentRequested, SessionEventSeverity.Info,
+            SessionEventSensitivity.Personal, "Consent requested", new Dictionary<string, string> { ["viewer"] = viewer });
+        bool allowed = await ConsentGate.DecideAsync(decider, viewer);
+        if (allowed) LogInfo(SessionEventKind.ConsentGranted, "Consent granted");
+        else LogInfo(SessionEventKind.ConsentDenied, "Consent denied");
+        if (allowed) Approve();
         if (!_approved) Disconnect();
         return _approved;
     }
@@ -295,6 +328,7 @@ public sealed class HostSession : IDisposable
             // A v1 viewer has no concept of Hello -- its first message is always Handshake.
             // This is a distinct, positively-identified case, not a generic bad-hello
             // failure: the peer isn't malformed, it's just too old to negotiate at all.
+            LogInfo(SessionEventKind.HelloRejected, "Incompatible (v1) peer");
             IncompatiblePeer?.Invoke();
             _transport.Disconnect();
             return;
@@ -302,6 +336,7 @@ public sealed class HostSession : IDisposable
 
         if (msg.Type != MessageType.Hello)
         {
+            LogInfo(SessionEventKind.HelloRejected, "Expected Hello, got another message");
             BadHello?.Invoke();
             _transport.Disconnect();
             return;
@@ -314,6 +349,7 @@ public sealed class HostSession : IDisposable
         }
         catch (Exception)
         {
+            LogInfo(SessionEventKind.HelloRejected, "Malformed Hello");
             MalformedHello?.Invoke();
             _transport.Disconnect();
             return;
@@ -330,6 +366,7 @@ public sealed class HostSession : IDisposable
                 Type = MessageType.HelloRejected,
                 Data = new HelloRejectedMessage { Reason = rejectReason.Value, Message = reasonText }.Serialize()
             });
+            LogInfo(SessionEventKind.HelloRejected, reasonText);
             HelloRejectedLocally?.Invoke(reasonText);
             _transport.Disconnect();
             return;
@@ -337,6 +374,7 @@ public sealed class HostSession : IDisposable
 
         _helloComplete = true;
         _peerHello = remoteHello;
+        LogInfo(SessionEventKind.HelloAccepted, "Hello accepted");
         _ = _transport.SendMessageAsync(new NetworkMessage
         {
             Type = MessageType.HelloAck,
@@ -348,6 +386,7 @@ public sealed class HostSession : IDisposable
     {
         if (msg.Type != MessageType.Handshake)
         {
+            LogInfo(SessionEventKind.HandshakeRejected, "Expected Handshake, got another message");
             BadHandshake?.Invoke();
             _transport.Disconnect();
             return;
@@ -363,6 +402,7 @@ public sealed class HostSession : IDisposable
         if (secret != _expectedSessionSecret)
         {
             _ = _transport.SendMessageAsync(new NetworkMessage { Type = MessageType.HandshakeFailed });
+            LogInfo(SessionEventKind.HandshakeRejected, "Handshake token invalid");
             HandshakeTokenInvalid?.Invoke();
             _transport.Disconnect();
             return;
@@ -370,6 +410,7 @@ public sealed class HostSession : IDisposable
 
         _handshakeComplete = true;
         _ = _transport.SendMessageAsync(new NetworkMessage { Type = MessageType.HandshakeOk });
+        LogInfo(SessionEventKind.HandshakeVerified, "Handshake verified");
         HandshakeVerified?.Invoke();
     }
 

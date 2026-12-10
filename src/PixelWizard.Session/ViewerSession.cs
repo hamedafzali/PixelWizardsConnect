@@ -1,7 +1,9 @@
 using System;
 using System.Text;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using PixelWizard.Core.Interfaces;
+using PixelWizard.Core.Timeline;
 using PixelWizard.Protocol;
 
 namespace PixelWizard.Session;
@@ -38,8 +40,27 @@ public sealed class ViewerSession : IDisposable
     // HandshakeOk arrived and nothing has since (see ApprovalPendingAtDisconnect).
     private bool _awaitingApproval;
 
-    public ViewerSession(Func<ISessionTransport> transportFactory, HelloMessage ourHello, string sessionSecret = "")
+    /// <summary>Append-only record of this session's lifecycle and errors (never secrets or content).</summary>
+    public ISessionTimeline Timeline { get; }
+
+    private void Log(SessionEventSource src, SessionEventKind kind, SessionEventSeverity sev,
+        SessionEventSensitivity sens, string message, IReadOnlyDictionary<string, string>? fields = null)
     {
+        try { Timeline.Append(src, kind, sev, sens, message, fields); } catch { }
+    }
+
+    private void LogInfo(SessionEventKind kind, string message, SessionEventSource src = SessionEventSource.Viewer) =>
+        Log(src, kind, SessionEventSeverity.Info, SessionEventSensitivity.Public, message);
+
+    private void LogException(SessionEventKind kind, Exception ex) =>
+        Log(SessionEventSource.System, kind, SessionEventSeverity.Error, SessionEventSensitivity.Personal,
+            kind == SessionEventKind.TransportError ? "Transport error" : "Handler error",
+            new Dictionary<string, string> { ["type"] = ex.GetType().FullName ?? ex.GetType().Name, ["message"] = ex.Message });
+
+    public ViewerSession(Func<ISessionTransport> transportFactory, HelloMessage ourHello, string sessionSecret = "",
+        ISessionTimeline? timeline = null)
+    {
+        Timeline = timeline ?? new SessionTimeline();
         if (transportFactory == null) throw new ArgumentNullException(nameof(transportFactory));
         _transport = transportFactory() ?? throw new InvalidOperationException("transportFactory returned null");
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
@@ -53,17 +74,22 @@ public sealed class ViewerSession : IDisposable
                 Data = _ourHello.Serialize()
             });
         };
-        _transport.Connected += () => Connected?.Invoke();
+        _transport.Connected += () =>
+        {
+            LogInfo(SessionEventKind.Connected, "Connected to host", SessionEventSource.System);
+            Connected?.Invoke();
+        };
         _transport.Disconnected += () =>
         {
             HelloUnansweredAtDisconnect = _awaitingHelloResponse;
             ApprovalPendingAtDisconnect = _awaitingApproval;
             _awaitingHelloResponse = false;
             _awaitingApproval = false;
+            LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
         };
-        _transport.Error += ex => Error?.Invoke(ex);
-        _transport.HandlerError += ex => HandlerError?.Invoke(ex);
+        _transport.Error += ex => { LogException(SessionEventKind.TransportError, ex); Error?.Invoke(ex); };
+        _transport.HandlerError += ex => { LogException(SessionEventKind.HandlerError, ex); HandlerError?.Invoke(ex); };
         _transport.BytesReceived += n => BytesReceived?.Invoke(n);
         _transport.BytesSent += n => BytesSent?.Invoke(n);
         _transport.MessageReceived += OnTransportMessageReceived;
@@ -166,14 +192,18 @@ public sealed class ViewerSession : IDisposable
                     Type = MessageType.Handshake,
                     Data = Encoding.UTF8.GetBytes(_sessionSecret)
                 });
+                LogInfo(SessionEventKind.HelloAccepted, "Host Hello acknowledged", SessionEventSource.Host);
                 HostHelloAcknowledged?.Invoke(hostHello);
                 break;
             case ViewerDispatchAction.HostHelloRejected:
-                HostHelloRejected?.Invoke(HelloRejectedMessage.Deserialize(msg.Data));
+                var rejected = HelloRejectedMessage.Deserialize(msg.Data);
+                LogInfo(SessionEventKind.HelloRejected, "Host rejected Hello", SessionEventSource.Host);
+                HostHelloRejected?.Invoke(rejected);
                 break;
             case ViewerDispatchAction.HandshakeAcknowledged:
                 break;
             case ViewerDispatchAction.HandshakeRejected:
+                LogInfo(SessionEventKind.HandshakeRejected, "Host rejected handshake", SessionEventSource.Host);
                 HandshakeRejected?.Invoke();
                 break;
             case ViewerDispatchAction.LatencyPong:
