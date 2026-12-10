@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using PixelWizard.Core.Ai;
 using PixelWizard.Core.Collaboration;
 using PixelWizard.Core.Interfaces;
 using PixelWizard.Core.Timeline;
@@ -46,6 +47,7 @@ public sealed class HostSession : IDisposable
     // could watch the screen, or click the host's own consent dialog, while it is open.
     private volatile bool _approved;
     private readonly CollaborationEndpoint _collab;
+    private readonly HostAiEndpoint _ai;
     private HelloMessage? _peerHello;
     private IHostVideoPipeline? _video;
     private volatile bool _videoActive;
@@ -77,6 +79,8 @@ public sealed class HostSession : IDisposable
         _collab.Bookmarks.Changed += () => BookmarksChanged?.Invoke();
         _collab.FreezeChanged += f => FreezeChanged?.Invoke(f);
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _ai = new HostAiEndpoint(Timeline, () => CollaborationAvailable(PeerFeatures.AiCopilot),
+            m => _transport.SendMessageAsync(m), () => AiConsentRequested, s => AiSummaryOffered?.Invoke(s));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _expectedSessionSecret = expectedSessionSecret;
         _transport.Connected += () =>
@@ -85,12 +89,14 @@ public sealed class HostSession : IDisposable
             _handshakeComplete = false;
             _approved = false;
             _collab.Reset();
+            _ai.Reset();
             LogInfo(SessionEventKind.Connected, "Viewer transport connected", SessionEventSource.System);
             Connected?.Invoke();
         };
         _transport.Disconnected += () =>
         {
             StopVideo();
+            _ai.Reset();
             LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
         };
@@ -250,6 +256,7 @@ public sealed class HostSession : IDisposable
     public void Disconnect()
     {
         StopVideo();
+        _ai.Reset();
         _transport.Disconnect();
     }
 
@@ -291,6 +298,12 @@ public sealed class HostSession : IDisposable
         var collab = MessageDispatch.ClassifyCollaboration(msg.Type);
         if (collab != CollaborationDispatchAction.None)
         {
+            if (MessageDispatch.IsAiMessage(collab))
+            {
+                // Dropped unless approved, connected and both Hellos advertise AiCopilot.
+                if (CollaborationAvailable(PeerFeatures.AiCopilot)) _ai.Receive(msg);
+                return;
+            }
             if (CollaborationAvailable(MessageDispatch.RequiredFeature(collab))) _collab.Receive(msg);
             return;
         }
@@ -382,6 +395,22 @@ public sealed class HostSession : IDisposable
     public Task<ApplyResult> RemoveBookmark(Guid id) => Collab(PeerFeatures.Bookmarks, () => _collab.RemoveBookmark(id));
     /// <summary>Adds a shared timeline marker (max 80 characters), logged on both timelines with the same id. Needs the Bookmarks feature.</summary>
     public Task<ApplyResult> AddTimelineMarker(string text) => Collab(PeerFeatures.Bookmarks, () => _collab.AddMarker(text, DateTime.UtcNow));
+
+    /// <summary>This host's single AI consent. Reset on every connect, disconnect and stop. Nothing is shared unless it is Granted.</summary>
+    public AiConsent Consent => _ai.Consent;
+
+    /// <summary>
+    /// Raised when the viewer asks to use an AI copilot. The handler shows the consent dialog and returns the scopes
+    /// the user allows. No handler, an exception, or <see cref="AiScopes.None"/> is a deny; the result is clamped to
+    /// what was requested and what the host can grant.
+    /// </summary>
+    public event Func<AiConsentRequest, Task<AiScopes>>? AiConsentRequested;
+
+    /// <summary>Raised when the viewer offers an AI summary. Never displayed automatically.</summary>
+    public event Action<AiSummary>? AiSummaryOffered;
+
+    /// <summary>The host withdraws AI consent now and tells the viewer.</summary>
+    public Task RevokeAi() => _ai.RevokeAsync();
 
     private void HandleHello(NetworkMessage msg)
     {
@@ -479,6 +508,7 @@ public sealed class HostSession : IDisposable
     public void Dispose()
     {
         StopVideo();
+        _ai.Reset();
         _transport.Dispose();
     }
 }

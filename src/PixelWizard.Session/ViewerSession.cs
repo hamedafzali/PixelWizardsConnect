@@ -28,7 +28,7 @@ namespace PixelWizard.Session;
 /// <c>_awaitingHelloResponse</c>). The transport comes from an injected factory so this
 /// project never references a concrete transport (Transport.Tcp today, WebRTC in Phase 4).
 /// </summary>
-public sealed class ViewerSession : IDisposable
+public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextSource
 {
     private readonly ISessionTransport _transport;
     private readonly HelloMessage _ourHello;
@@ -41,6 +41,7 @@ public sealed class ViewerSession : IDisposable
     // HandshakeOk arrived and nothing has since (see ApprovalPendingAtDisconnect).
     private bool _awaitingApproval;
     private readonly CollaborationEndpoint _collab;
+    private readonly ViewerAiEndpoint _ai;
     private volatile HelloMessage? _peerHello;
 
     /// <summary>Append-only record of this session's lifecycle and errors (never secrets or content).</summary>
@@ -70,12 +71,15 @@ public sealed class ViewerSession : IDisposable
         _collab.FreezeChanged += f => FreezeChanged?.Invoke(f);
         if (transportFactory == null) throw new ArgumentNullException(nameof(transportFactory));
         _transport = transportFactory() ?? throw new InvalidOperationException("transportFactory returned null");
+        _ai = new ViewerAiEndpoint(Timeline, () => CollaborationAvailable(PeerFeatures.AiCopilot),
+            m => _transport.SendMessageAsync(m), item => ContextReceived?.Invoke(item));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _sessionSecret = sessionSecret;
         _transport.Connected += async () =>
         {
             _peerHello = null;
             _collab.Reset();
+            _ai.Reset();
             _awaitingHelloResponse = true;
             await _transport.SendMessageAsync(new NetworkMessage
             {
@@ -94,6 +98,7 @@ public sealed class ViewerSession : IDisposable
             ApprovalPendingAtDisconnect = _awaitingApproval;
             _awaitingHelloResponse = false;
             _awaitingApproval = false;
+            _ai.Reset();
             LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
         };
@@ -148,7 +153,11 @@ public sealed class ViewerSession : IDisposable
         ? tcp.ConnectAsync(host, port, useTls)
         : throw new InvalidOperationException(
             $"ConnectAsync needs a TCP transport; {_transport.GetType().Name} is established by its own code before the session is created.");
-    public void Disconnect() => _transport.Disconnect();
+    public void Disconnect()
+    {
+        _ai.Reset();
+        _transport.Disconnect();
+    }
 
     // Outbound message construction (formerly inline in MainViewModel's input/ping/quality/
     // clipboard/chat senders, moved here in T9.4). Guards -- IsConnected, the host's
@@ -188,6 +197,12 @@ public sealed class ViewerSession : IDisposable
         if (collab != CollaborationDispatchAction.None)
         {
             _awaitingApproval = false; // anything after HandshakeOk means the host approved
+            if (MessageDispatch.IsAiMessage(collab))
+            {
+                // Dropped unless connected and both Hellos advertise AiCopilot.
+                if (CollaborationAvailable(PeerFeatures.AiCopilot)) _ai.Receive(msg);
+                return;
+            }
             if (CollaborationAvailable(MessageDispatch.RequiredFeature(collab))) _collab.Receive(msg);
             return;
         }
@@ -278,5 +293,24 @@ public sealed class ViewerSession : IDisposable
     /// <summary>Adds a shared timeline marker (max 80 characters), logged on both timelines with the same id. Needs the Bookmarks feature.</summary>
     public Task<ApplyResult> AddTimelineMarkerAsync(string text) => Collab(PeerFeatures.Bookmarks, () => _collab.AddMarker(text, DateTime.UtcNow));
 
-    public void Dispose() => _transport.Dispose();
+    /// <summary>This viewer's mirror of the host's AI consent. Reset on every connect, disconnect and stop.</summary>
+    public PixelWizard.Core.Ai.AiConsent Consent => _ai.Consent;
+
+    /// <summary>Context from the host, raised only while the local consent allows its scope. Never logged with its text.</summary>
+    public event Action<PixelWizard.Core.Ai.AiContextItem>? ContextReceived;
+
+    /// <summary>Asks the host for AI consent. False (nothing sent) when AI is not negotiated or a request is already open.</summary>
+    public Task<bool> RequestAiConsentAsync(PixelWizard.Core.Ai.AiConsentRequest request) => _ai.RequestAsync(request);
+
+    /// <summary>Withdraws the request or revokes consent locally at once, then tells the host.</summary>
+    public Task RevokeAiAsync() => _ai.RevokeAsync();
+
+    /// <summary>Offers a summary to the host. False, nothing sent, unless connected with AI negotiated. Consent is not required.</summary>
+    public Task<bool> ShareAiSummaryAsync(PixelWizard.Core.Ai.AiSummary summary) => _ai.ShareSummaryAsync(summary);
+
+    public void Dispose()
+    {
+        _ai.Reset();
+        _transport.Dispose();
+    }
 }
