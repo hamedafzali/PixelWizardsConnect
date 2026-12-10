@@ -73,7 +73,7 @@ function showScreen(name) {
 
 // ── Timeline pane ────────────────────────────────────────────────────────────
 
-const KIND_LABELS = { lifecycle: 'Session', error: 'Error', annotation: 'Drawing', freeze: 'Freeze', bookmark: 'Bookmark' };
+const KIND_LABELS = { lifecycle: 'Session', error: 'Error', annotation: 'Drawing', freeze: 'Freeze', bookmark: 'Bookmark', marker: 'Marker', ai: 'AI' };
 
 function renderTimelineEntry(entry) {
   const li = document.createElement('li');

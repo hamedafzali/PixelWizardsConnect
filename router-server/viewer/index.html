@@ -113,6 +113,11 @@
       <section id="pane-timeline" class="pane" role="tabpanel" aria-labelledby="tab-timeline">
         <div class="pane-head">
           <label class="check"><input id="errors-only" type="checkbox"> Errors only</label>
+          <form id="marker-form" class="marker-form" autocomplete="off">
+            <label for="marker-text" class="visually-hidden">Marker text (up to 80 characters)</label>
+            <input id="marker-text" class="marker-input" type="text" maxlength="80" placeholder="Mark this moment">
+            <button type="submit" id="marker-add" class="btn" disabled>Add marker</button>
+          </form>
         </div>
         <p id="timeline-empty" class="muted pad">Nothing has happened yet. Events appear as the session goes on.</p>
         <ol id="timeline-list" class="timeline" role="log" aria-label="Session timeline" aria-live="off" tabindex="0"></ol>

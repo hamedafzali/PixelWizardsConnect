@@ -7,7 +7,8 @@ import {
 } from './annotations.js';
 import {
   AnnotationOpKind, AuthorRole, BookmarkOpKind, MAX_LABEL_CHARS, MAX_NOTE_CHARS, Shape, charCount,
-  decodeAnnotationOp, decodeBookmarkOp, decodeFreezeFrame, encodeAnnotationOp, encodeBookmarkOp, encodeFreezeFrame, newId,
+  decodeAnnotationOp, decodeBookmarkOp, decodeFreezeFrame, decodeTimelineMarker, encodeAnnotationOp, encodeBookmarkOp, encodeFreezeFrame,
+  encodeTimelineMarker, idToHex, newId,
 } from './collab.js';
 import { MessageType, Features } from './protocol.js';
 import { nowTicks } from './framing.js';
@@ -232,6 +233,7 @@ function refreshControls() {
   btn.freeze.setAttribute('aria-pressed', String(state.view?.kind === 'freeze'));
   btn.bookmark.disabled = !bookmarkOK();
   $('bookmark-add').disabled = !bookmarkOK();
+  $('marker-add').disabled = !bookmarkOK();
   let text = '';
   if (state.features === 0) text = NO_DRAWING_SUPPORT;
   else if (!a) text = NO_DRAWING_SUPPORT;
@@ -525,6 +527,26 @@ function addBookmark() {
   if (input) { input.focus(); input.select(); }
 }
 
+// A timeline marker is a short label on the shared timeline (101). It needs the Bookmarks feature on both sides.
+const seenMarkers = new Set();
+
+function addMarker(text) {
+  const label = text.trim();
+  if (!bookmarkOK() || label === '' || charCount(label) > MAX_LABEL_CHARS) return false;
+  const id = newId();
+  seenMarkers.add(idToHex(id));
+  send(MessageType.TimelineMarker, encodeTimelineMarker({ id, utcTicks: nowTicks(), text: label }), 'the marker');
+  log(Kind.Marker, Severity.Info, `Marker: ${label}`);
+  ctx.announce('Marker added.');
+  return true;
+}
+
+$('marker-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const input = $('marker-text');
+  if (addMarker(input.value)) input.value = '';
+});
+
 function offsetText(b) {
   return formatOffset(Math.max(0, b.at - state.liveAt));
 }
@@ -657,6 +679,12 @@ function onCollab({ type, data }) {
       const f = decodeFreezeFrame(data);
       if (f.state === 1) { setFreezeLocal(true, f.initiatorRole, f.frameRef); log(Kind.Freeze, Severity.Info, f.initiatorRole === AuthorRole.Host ? 'The host froze the picture' : 'The picture was frozen'); }
       else { setFreezeLocal(false); log(Kind.Freeze, Severity.Info, 'The picture was unfrozen'); }
+    } else if (type === MessageType.TimelineMarker) {
+      const m = decodeTimelineMarker(data);
+      const key = idToHex(m.id);
+      if (seenMarkers.has(key)) return; // the same marker id is logged once, whoever sent it
+      seenMarkers.add(key);
+      log(Kind.Marker, Severity.Info, `The host marked: ${m.text}`);
     } else if (type === MessageType.BookmarkOp) {
       const op = decodeBookmarkOp(data);
       const r = bookmarks.apply(op, AuthorRole.Host);
@@ -727,7 +755,7 @@ $('bookmark-add').addEventListener('click', addBookmark);
 // ── Session hooks ────────────────────────────────────────────────────────────
 
 function reset() {
-  annotations.clear(); bookmarks.clear();
+  annotations.clear(); bookmarks.clear(); seenMarkers.clear();
   state.features = 0; state.selected = null; state.tool = null; state.bmCounter = 0;
   clearTimeout(state.clearArmed); state.clearArmed = null; btn.clear.textContent = 'Clear all';
   state.drawing = null;

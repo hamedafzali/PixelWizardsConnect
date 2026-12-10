@@ -64,6 +64,14 @@
 .bookmarks .bm-count.over { color: var(--error); font-weight: 700; }
 .bookmarks .bm-actions { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
 
+/* Timeline markers */
+#pane-timeline .pane-head { flex-wrap: wrap; }
+.marker-form { display: flex; gap: var(--space-4); flex: 1 1 12rem; }
+.marker-input {
+  flex: 1 1 auto; min-width: 0; min-height: var(--target); padding: 0 var(--space-8); font: inherit; font-size: var(--fs-base);
+  background: var(--surface-input); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+}
+
 @media (max-width: 900px) {
   .tool { padding: var(--space-4) var(--space-8); }
   .tool kbd { display: none; }
