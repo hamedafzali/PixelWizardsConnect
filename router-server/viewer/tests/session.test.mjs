@@ -41,10 +41,10 @@ class FakePeerConnection {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const location = { protocol: 'http:', host: 'router.test:8080' };
 
-function newConn() {
-  const conn = new ViewerConnection({ WebSocketImpl: FakeWebSocket, PeerConnectionImpl: FakePeerConnection, location });
+function newConn(aiEnabled = false) {
+  const conn = new ViewerConnection({ WebSocketImpl: FakeWebSocket, PeerConnectionImpl: FakePeerConnection, location, aiEnabled });
   const events = [];
-  for (const n of ['phase', 'failed', 'ended', 'hostHello', 'jpeg', 'collab']) conn.on(n, (...a) => events.push([n, ...a]));
+  for (const n of ['phase', 'failed', 'ended', 'hostHello', 'jpeg', 'collab', 'ai', 'log']) conn.on(n, (...a) => events.push([n, ...a]));
   return { conn, events };
 }
 
@@ -117,8 +117,8 @@ test('full join: joined, offer, answer, channels open, Hello, HelloAck, Handshak
   conn.close();
 });
 
-async function connected() {
-  const { conn, events } = newConn();
+async function connected(aiEnabled = false) {
+  const { conn, events } = newConn(aiEnabled);
   conn.join('K7Q2MX');
   const ws = FakeWebSocket.last;
   ws.open();
@@ -199,4 +199,72 @@ test('close() sends bye, closes channels and forgets the code', async () => {
   assert.deepEqual(ws.sent.at(-1), { v: 1, type: 'bye' });
   assert.equal(control.readyState, 'closed');
   assert.equal(conn._code, '');
+});
+
+// --- Phase 6: timeline markers and gated AI messages ---
+
+const aiTypes = [MessageType.AiConsentDecision, MessageType.AiConsentRevoked, MessageType.AiContext];
+
+async function aiSession({ viewerAi, hostFeatures, approved }) {
+  const s = await connected(viewerAi);
+  s.control.deliver(encodeMessage(MessageType.HelloAck, encodeHello({ protocolVersion: 2, role: 2, codecs: 1, maxConcurrentStreams: 1, features: hostFeatures })));
+  if (approved) s.conn.markMediaStarted();
+  return s;
+}
+
+test('the Hello advertises AiCopilot only when an AI origin is configured', async () => {
+  const off = await connected(false);
+  assert.equal(hex(off.control.messages()[0].data), '0201010107');
+  off.conn.close();
+  const on = await connected(true);
+  assert.equal(hex(on.control.messages()[0].data), '020101010f');
+  on.conn.close();
+});
+
+test('TimelineMarker (101) is forwarded as collab', async () => {
+  const { conn, events, control } = await connected();
+  control.deliver(encodeMessage(MessageType.TimelineMarker, new Uint8Array(26)));
+  assert.equal(events.find((e) => e[0] === 'collab')[1], MessageType.TimelineMarker);
+  conn.close();
+});
+
+test('AI messages from the host reach the ai event only after approval with both Hellos advertising AiCopilot', async () => {
+  for (const [name, opts, expected] of [
+    ['approved and both advertise', { viewerAi: true, hostFeatures: 15, approved: true }, true],
+    ['not approved yet', { viewerAi: true, hostFeatures: 15, approved: false }, false],
+    ['host did not advertise', { viewerAi: true, hostFeatures: 7, approved: true }, false],
+    ['viewer did not advertise', { viewerAi: false, hostFeatures: 15, approved: true }, false],
+  ]) {
+    const { conn, events, control } = await aiSession(opts);
+    for (const t of aiTypes) control.deliver(encodeMessage(t, new Uint8Array(2)));
+    assert.equal(events.filter((e) => e[0] === 'ai').length, expected ? aiTypes.length : 0, name);
+    assert.equal(conn.aiNegotiated, expected, name);
+    conn.close();
+  }
+});
+
+test('viewer-to-host AI types arriving from the host are dropped with a warning and the connection stays up', async () => {
+  const { conn, events, control } = await aiSession({ viewerAi: true, hostFeatures: 15, approved: true });
+  control.deliver(encodeMessage(MessageType.AiConsentRequest, new Uint8Array(4)));
+  control.deliver(encodeMessage(MessageType.AiSummaryOffer, new Uint8Array(4)));
+  assert.equal(events.filter((e) => e[0] === 'ai').length, 0);
+  assert.equal(events.filter((e) => e[0] === 'log' && e[1] === 'warning').length, 2);
+  assert.notEqual(conn.phase, 'failed');
+  conn.close();
+});
+
+test('sendAi sends only 110, 112 and 114, and only when negotiated', async () => {
+  const ok = await aiSession({ viewerAi: true, hostFeatures: 15, approved: true });
+  const before = ok.control.messages().length;
+  assert.equal(ok.conn.sendAi(MessageType.AiConsentRequest, Uint8Array.of(1, 1, 0, 0)), true);
+  assert.equal(ok.conn.sendAi(MessageType.AiConsentRevoked, new Uint8Array(0)), true);
+  assert.equal(ok.conn.sendAi(MessageType.AiSummaryOffer, new Uint8Array(20)), true);
+  assert.equal(ok.conn.sendAi(MessageType.AiConsentDecision, new Uint8Array(2)), false);
+  assert.equal(ok.conn.sendAi(MessageType.AiContext, new Uint8Array(8)), false);
+  assert.equal(ok.conn.sendAi(MessageType.Pong, new Uint8Array(0)), false);
+  assert.deepEqual(ok.control.messages().slice(before).map((m) => m.type), [110, 112, 114]);
+  ok.conn.close();
+  const off = await aiSession({ viewerAi: true, hostFeatures: 7, approved: true });
+  assert.equal(off.conn.sendAi(MessageType.AiConsentRequest, Uint8Array.of(1, 1, 0, 0)), false);
+  off.conn.close();
 });

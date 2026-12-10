@@ -150,12 +150,13 @@ export function browserCanDecodeH264(receiver = globalThis.RTCRtpReceiver) {
   }
 }
 
-export function buildViewerHello({ h264 }) {
+/** `ai` adds the AiCopilot bit; it is set only when the operator configured an AI origin for this server. */
+export function buildViewerHello({ h264, ai = false }) {
   return encodeHello({
     protocolVersion: PROTOCOL_VERSION,
     role: PeerRole.Full,
     codecs: h264 ? Codecs.Jpeg | Codecs.H264 : Codecs.Jpeg,
     maxConcurrentStreams: 1,
-    features: Features.Annotations | Features.FreezeFrame | Features.Bookmarks,
+    features: Features.Annotations | Features.FreezeFrame | Features.Bookmarks | (ai ? Features.AiCopilot : 0),
   });
 }

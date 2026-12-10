@@ -3,7 +3,7 @@
 // side keeps both open. The session code lives only in this object's memory.
 import { Reassembler, chunkFrame, decodeMessage, encodeMessage, ProtocolError } from './framing.js';
 import {
-  MessageType, PROTOCOL_VERSION, buildViewerHello, browserCanDecodeH264, decodeHello, decodeHelloRejected,
+  Features, MessageType, PROTOCOL_VERSION, buildViewerHello, browserCanDecodeH264, decodeHello, decodeHelloRejected,
   decodeScreenDelta, decodeStreamFrame,
 } from './protocol.js';
 
@@ -42,14 +42,18 @@ export function signalUrl(loc = globalThis.location) {
  *  phase(name)       signaling | negotiating | handshaking | waiting | live
  *  track(track)      a video track arrived (H.264 path)
  *  jpeg(frame)       {kind:'full', image} | {kind:'delta', x,y,width,height,image} | {kind:'stream', ...frame}
- *  collab(type,data) AnnotationOp / FreezeFrame / BookmarkOp payload bytes (decoded by the caller)
+ *  collab(type,data) AnnotationOp / FreezeFrame / BookmarkOp / TimelineMarker payload bytes (decoded by the caller)
+ *  ai(type,data)     AiConsentDecision / AiConsentRevoked / AiContext payload bytes; only after the host approved the
+ *                    session and only when both Hellos advertise AiCopilot (decoded by the caller)
  *  hostHello(hello)  the host's HelloAck, with its Features
  *  failed(reason, detail)  terminal; reason is one of the strings in messages.js
  *  ended(reason)     the host ended or denied a session that had been established
  *  log(kind, text)   timeline-worthy notes
  */
 export class ViewerConnection {
-  constructor({ WebSocketImpl = globalThis.WebSocket, PeerConnectionImpl = globalThis.RTCPeerConnection, location = globalThis.location } = {}) {
+  /** `aiEnabled`: advertise AiCopilot in the Hello. True only when the operator configured an AI origin. */
+  constructor({ WebSocketImpl = globalThis.WebSocket, PeerConnectionImpl = globalThis.RTCPeerConnection, location = globalThis.location, aiEnabled = false } = {}) {
+    this._aiEnabled = aiEnabled === true;
     this._WebSocket = WebSocketImpl;
     this._PeerConnection = PeerConnectionImpl;
     this._location = location;
@@ -216,7 +220,7 @@ export class ViewerConnection {
     clearTimeout(this._establishTimer);
     this._setPhase('handshaking');
     this.h264Offered = browserCanDecodeH264();
-    this._sendControl(MessageType.Hello, buildViewerHello({ h264: this.h264Offered }));
+    this._sendControl(MessageType.Hello, buildViewerHello({ h264: this.h264Offered, ai: this._aiEnabled }));
     this._emit('log', 'lifecycle', 'Connected to the host');
   }
 
@@ -295,7 +299,18 @@ export class ViewerConnection {
       case MessageType.AnnotationOp:
       case MessageType.FreezeFrame:
       case MessageType.BookmarkOp:
+      case MessageType.TimelineMarker:
         this._emit('collab', type, data);
+        break;
+      case MessageType.AiConsentDecision:
+      case MessageType.AiConsentRevoked:
+      case MessageType.AiContext:
+        if (this.aiNegotiated) this._emit('ai', type, data);
+        break; // otherwise dropped: no approval yet, or one of the Hellos did not advertise AiCopilot
+      case MessageType.AiConsentRequest:
+      case MessageType.AiSummaryOffer:
+        // Viewer-to-host messages arriving at the viewer are malformed: drop, warn, keep the connection.
+        if (this.aiNegotiated) this._emit('log', 'warning', `Dropped a message the host should not send (type ${type})`);
         break;
       default:
         break; // unknown or irrelevant types are skipped
@@ -316,6 +331,19 @@ export class ViewerConnection {
 
   get mediaStarted() {
     return this._mediaStarted;
+  }
+
+  /** True once the host approved the session and both Hellos advertise AiCopilot. */
+  get aiNegotiated() {
+    return this._aiEnabled && this._mediaStarted && !this._closed
+      && ((this.hostHello?.features ?? 0) & Features.AiCopilot) !== 0;
+  }
+
+  /** Send an AI message (110, 112 or 114 only). Refused unless AI is negotiated and the session is live. */
+  sendAi(type, data) {
+    if (type !== MessageType.AiConsentRequest && type !== MessageType.AiConsentRevoked && type !== MessageType.AiSummaryOffer) return false;
+    if (!this.aiNegotiated) return false;
+    return this._sendControl(type, data);
   }
 
   _sendControl(type, data) {
