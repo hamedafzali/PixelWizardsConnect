@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+        x:Class="PixelWizard.AvaloniaClient.Views.AiConsentDialog"
+        x:DataType="vm:AiConsentDialogViewModel"
+        Title="AI assistant request"
+        Width="500" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        Background="{StaticResource Brush.App.Bg}"
+        ShowInTaskbar="True"
+        AutomationProperties.Name="AI assistant request">
+
+    <!-- A separate step from the screen-share dialog, shown only after that was approved. Don't allow is the
+         focused and default button; Enter, Escape and closing the window all deny. -->
+    <Border Background="{StaticResource Brush.Surface}" CornerRadius="12" Margin="0">
+        <StackPanel Margin="28" Spacing="14">
+
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Title}"
+                           FontSize="18" FontWeight="SemiBold"
+                           Foreground="{StaticResource Brush.Text.Primary}"
+                           AutomationProperties.Name="AI assistant request"/>
+                <TextBlock Text="{Binding Heading}"
+                           FontSize="14"
+                           Foreground="{StaticResource Brush.Text.Muted}"/>
+            </StackPanel>
+
+            <!-- Read first: where the text goes. -->
+            <Border Background="{StaticResource Brush.Surface.Input}"
+                    BorderBrush="{StaticResource Brush.Border}"
+                    BorderThickness="1" CornerRadius="8" Padding="14,12">
+                <TextBlock Text="{Binding ProviderLine}"
+                           FontSize="14" FontWeight="Medium" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Primary}"
+                           AutomationProperties.Name="{Binding ProviderLine}"/>
+            </Border>
+
+            <TextBlock Text="{Binding ScopesIntro}" FontSize="14" TextWrapping="Wrap"
+                       Foreground="{StaticResource Brush.Text.Primary}"/>
+
+            <CheckBox x:Name="TimelineBox"
+                      IsVisible="{Binding TimelineRequested}"
+                      IsChecked="{Binding TimelineChecked, Mode=TwoWay}"
+                      AutomationProperties.Name="{Binding TimelineText}">
+                <TextBlock Text="{Binding TimelineText}" FontSize="14" TextWrapping="Wrap" MaxWidth="400"/>
+            </CheckBox>
+
+            <StackPanel IsVisible="{Binding ScreenTextRequested}" Spacing="2">
+                <CheckBox IsEnabled="False" IsChecked="False"
+                          AutomationProperties.Name="{Binding ScreenTextText}">
+                    <TextBlock Text="{Binding ScreenTextText}" FontSize="14" TextWrapping="Wrap" MaxWidth="400"/>
+                </CheckBox>
+                <TextBlock Text="{Binding ScreenTextUnavailable}" FontSize="13" Margin="28,0,0,0"
+                           Foreground="{StaticResource Brush.Text.Muted}"/>
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding NeverSentPictures}" FontSize="14" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                <TextBlock Text="{Binding NeverSentInput}" FontSize="14" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Primary}"/>
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,12,*" Margin="0,6,0,0">
+                <Button x:Name="DenyButton" Grid.Column="0"
+                        Classes="Secondary"
+                        Content="Don't allow"
+                        IsDefault="True"
+                        Height="42" FontSize="14"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="OnDeny"
+                        AutomationProperties.Name="Don't allow the AI assistant"/>
+                <Button Grid.Column="2"
+                        Classes="Primary"
+                        Content="Allow"
+                        IsEnabled="{Binding CanAllow}"
+                        Height="42" FontSize="14"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="OnAllow"
+                        AutomationProperties.Name="Allow the AI assistant"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>
