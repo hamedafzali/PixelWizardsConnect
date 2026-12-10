@@ -48,6 +48,7 @@ public sealed class HostSession : IDisposable
     private volatile bool _approved;
     private readonly CollaborationEndpoint _collab;
     private readonly HostAiEndpoint _ai;
+    private readonly HostAiContextPublisher _aiPublisher;
     private HelloMessage? _peerHello;
     private IHostVideoPipeline? _video;
     private volatile bool _videoActive;
@@ -71,7 +72,7 @@ public sealed class HostSession : IDisposable
             new Dictionary<string, string> { ["type"] = ex.GetType().FullName ?? ex.GetType().Name, ["message"] = ex.Message });
 
     public HostSession(ISessionTransport transport, HelloMessage ourHello, string expectedSessionSecret = "",
-        ISessionTimeline? timeline = null)
+        ISessionTimeline? timeline = null, IAiContextRedactor? aiRedactor = null, TimeProvider? timeProvider = null)
     {
         Timeline = timeline ?? new SessionTimeline();
         _collab = new CollaborationEndpoint(ParticipantRole.Host, Timeline);
@@ -80,7 +81,10 @@ public sealed class HostSession : IDisposable
         _collab.FreezeChanged += f => FreezeChanged?.Invoke(f);
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _ai = new HostAiEndpoint(Timeline, () => CollaborationAvailable(PeerFeatures.AiCopilot),
-            m => _transport.SendMessageAsync(m), () => AiConsentRequested, s => AiSummaryOffered?.Invoke(s));
+            m => _transport.SendMessageAsync(m), () => AiConsentRequested, s => AiSummaryOffered?.Invoke(s),
+            () => _aiPublisher?.Start());
+        _aiPublisher = new HostAiContextPublisher(Timeline, _ai.Consent, aiRedactor ?? new PatternAiContextRedactor(),
+            timeProvider ?? TimeProvider.System, () => CollaborationAvailable(PeerFeatures.AiCopilot), m => _transport.SendMessageAsync(m));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _expectedSessionSecret = expectedSessionSecret;
         _transport.Connected += () =>

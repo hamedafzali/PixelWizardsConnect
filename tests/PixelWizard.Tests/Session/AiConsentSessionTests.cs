@@ -113,9 +113,9 @@ public class AiConsentSessionTests
         Assert.Equal(1, Count(p.Host.Timeline, SessionEventKind.AiMessageRejected));
         Assert.DoesNotContain(p.HostTransport.SentMessages, IsAi);
         gate.SetResult(AiScopes.Timeline);
-        await WaitUntil(() => p.Host.Consent.IsGranted);
+        await WaitUntil(() => p.HostTransport.SentMessages.Any(m => m.Type == MessageType.AiConsentDecision));
         Assert.True(p.Host.Consent.Allows(AiScopes.Timeline));
-        Assert.Single(p.HostTransport.SentMessages, IsAi);
+        Assert.Single(p.HostTransport.SentMessages, m => m.Type == MessageType.AiConsentDecision);
     }
 
     [Fact]

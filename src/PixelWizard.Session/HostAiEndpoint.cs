@@ -27,12 +27,14 @@ internal sealed class HostAiEndpoint
     private readonly Func<NetworkMessage, Task> _send;
     private readonly Func<Func<AiConsentRequest, Task<AiScopes>>?> _consentHandler;
     private readonly Action<AiSummary> _onSummary;
+    private readonly Action _onGranted;
     // All consent mutations go through this gate so a decision can be matched to the exact prompt it answers.
     private readonly object _gate = new();
 
     public HostAiEndpoint(ISessionTimeline timeline, Func<bool> available, Func<NetworkMessage, Task> send,
-        Func<Func<AiConsentRequest, Task<AiScopes>>?> consentHandler, Action<AiSummary> onSummary)
+        Func<Func<AiConsentRequest, Task<AiScopes>>?> consentHandler, Action<AiSummary> onSummary, Action onGranted)
     {
+        _onGranted = onGranted;
         _timeline = timeline;
         _available = available;
         _send = send;
@@ -138,6 +140,8 @@ internal sealed class HostAiEndpoint
         {
             // The transport reports its own errors; the local state is already authoritative.
         }
+        // Only after 111 is on the wire (the viewer discards context until it has seen the grant).
+        if (grant) { try { _onGranted(); } catch { } }
     }
 
     private void ReceiveRevoked()
