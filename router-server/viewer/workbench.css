@@ -1,0 +1,70 @@
+/* Pro Workbench: toolbar, overlay, freeze banner, bookmarks. Colors come from tokens.css only. */
+
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16);
+  padding: var(--space-8) var(--space-12);
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.tool-group { display: inline-flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+
+.tool {
+  min-height: var(--target); padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-md); border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: var(--fs-base); font-weight: 600; cursor: pointer;
+}
+.tool:hover:not(:disabled) { background: var(--border); }
+.tool[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.tool:disabled, .swatch:disabled, .select:disabled { opacity: 0.5; cursor: not-allowed; }
+.tool kbd {
+  font: inherit; font-size: var(--fs-xs); font-weight: 500; opacity: 0.8;
+  border: 1px solid currentColor; border-radius: var(--radius-sm); padding: 0 4px; margin-left: 4px;
+}
+
+.swatch {
+  width: var(--target); height: var(--target); border-radius: 50%; cursor: pointer; padding: 0;
+  border: 2px solid var(--border-strong);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+.swatch[aria-pressed="true"] { border-color: var(--text); border-width: 3px; }
+.sw-0 { background: var(--ann-0); } .sw-1 { background: var(--ann-1); } .sw-2 { background: var(--ann-2); }
+.sw-3 { background: var(--ann-3); } .sw-4 { background: var(--ann-4); } .sw-5 { background: var(--ann-5); }
+
+.select {
+  min-height: var(--target); padding: 0 var(--space-8); font: inherit; font-size: var(--fs-base);
+  background: var(--surface-input); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+}
+.tools-note { flex: 1 1 100%; margin: 0; font-size: var(--fs-base); color: var(--warning-text); }
+
+/* Overlay and snapshot sit over the picture; the overlay is sized to the displayed frame by workbench.js */
+.stage .snapshot { position: absolute; inset: 0; }
+.stage .overlay { z-index: 2; }
+.stage[data-tool="none"] .overlay { cursor: default; }
+.stage:not([data-tool="none"]) .overlay { cursor: crosshair; }
+.text-input {
+  position: absolute; z-index: 3; width: 16rem; max-width: 90%;
+  min-height: var(--target); padding: var(--space-4) var(--space-8);
+  font: inherit; font-size: var(--fs-md);
+  background: var(--surface); color: var(--text); border: 2px solid var(--focus); border-radius: var(--radius-sm);
+}
+
+/* Freeze / review banner buttons */
+.banner .btn { min-height: var(--target); padding: var(--space-4) var(--space-12); }
+
+/* Bookmarks */
+.bookmarks { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; }
+.bookmarks li { padding: var(--space-12); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
+.bookmarks .bm-meta { display: flex; justify-content: space-between; gap: var(--space-8); color: var(--text-muted); font-size: var(--fs-sm); margin-bottom: var(--space-4); }
+.bookmarks .bm-field { display: block; width: 100%; margin: var(--space-4) 0 0; padding: var(--space-4) var(--space-8); font: inherit; font-size: var(--fs-base); background: var(--surface-input); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.bookmarks textarea.bm-field { min-height: 4rem; resize: vertical; }
+.bookmarks .bm-label-text { font-weight: 700; overflow-wrap: anywhere; }
+.bookmarks .bm-note-text { color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bookmarks .bm-count { font-size: var(--fs-sm); color: var(--text-muted); text-align: right; }
+.bookmarks .bm-count.over { color: var(--error); font-weight: 700; }
+.bookmarks .bm-actions { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
+
+@media (max-width: 900px) {
+  .tool { padding: var(--space-4) var(--space-8); }
+  .tool kbd { display: none; }
+}

@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="app.js"></script>
+<script type="module" src="workbench.js"></script>
+<link rel="stylesheet" href="workbench.css">
 </head>
 <body>
 <a class="skip-link" href="#stage">Skip to the shared screen</a>
@@ -58,15 +60,55 @@
   <div id="screen-live" class="live" hidden>
     <div class="live-main">
       <div id="banner-area" class="banner-area"></div>
+      <div id="toolbar" class="toolbar" role="toolbar" aria-label="Drawing and review tools">
+        <div class="tool-group" role="group" aria-label="Shapes">
+          <button type="button" class="tool" data-tool="stroke" aria-pressed="false" aria-keyshortcuts="P">Pen <kbd>P</kbd></button>
+          <button type="button" class="tool" data-tool="arrow" aria-pressed="false" aria-keyshortcuts="A">Arrow <kbd>A</kbd></button>
+          <button type="button" class="tool" data-tool="rect" aria-pressed="false" aria-keyshortcuts="R">Rectangle <kbd>R</kbd></button>
+          <button type="button" class="tool" data-tool="ellipse" aria-pressed="false" aria-keyshortcuts="E">Ellipse <kbd>E</kbd></button>
+          <button type="button" class="tool" data-tool="text" aria-pressed="false" aria-keyshortcuts="T">Text <kbd>T</kbd></button>
+          <button type="button" class="tool" data-tool="laser" aria-pressed="false" aria-keyshortcuts="L">Laser <kbd>L</kbd></button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Colour">
+          <button type="button" class="swatch sw-0" data-color="0" aria-pressed="true" aria-label="Orange" title="Orange (1)"></button>
+          <button type="button" class="swatch sw-1" data-color="1" aria-pressed="false" aria-label="Cyan" title="Cyan (2)"></button>
+          <button type="button" class="swatch sw-2" data-color="2" aria-pressed="false" aria-label="Magenta" title="Magenta (3)"></button>
+          <button type="button" class="swatch sw-3" data-color="3" aria-pressed="false" aria-label="Yellow" title="Yellow (4)"></button>
+          <button type="button" class="swatch sw-4" data-color="4" aria-pressed="false" aria-label="Green" title="Green (5)"></button>
+          <button type="button" class="swatch sw-5" data-color="5" aria-pressed="false" aria-label="White" title="White (6)"></button>
+        </div>
+        <div class="tool-group">
+          <label for="width-select" class="visually-hidden">Line width</label>
+          <select id="width-select" class="select">
+            <option value="2">Thin</option>
+            <option value="4" selected>Medium</option>
+            <option value="8">Thick</option>
+          </select>
+        </div>
+        <div class="tool-group" role="group" aria-label="Edit">
+          <button type="button" id="btn-undo" class="tool">Undo mine</button>
+          <button type="button" id="btn-delete" class="tool">Delete selected</button>
+          <button type="button" id="btn-clear" class="tool">Clear all</button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Review">
+          <button type="button" id="btn-freeze" class="tool" aria-pressed="false" aria-keyshortcuts="F">Freeze <kbd>F</kbd></button>
+          <button type="button" id="btn-bookmark" class="tool" aria-keyshortcuts="B">Bookmark <kbd>B</kbd></button>
+        </div>
+        <p id="tools-note" class="tools-note" hidden></p>
+      </div>
       <div id="stage" class="stage" tabindex="-1" aria-label="Shared screen">
         <canvas id="screen" class="media" hidden></canvas>
         <video id="video" class="media" muted playsinline autoplay hidden></video>
+        <canvas id="snapshot" class="media snapshot" hidden></canvas>
+        <canvas id="overlay" class="overlay" aria-hidden="true"></canvas>
+        <input id="text-input" class="text-input" type="text" maxlength="120" aria-label="Text to place on the screen (Enter to place, Escape to cancel)" hidden>
       </div>
     </div>
 
     <aside id="side" class="side" aria-label="Session details">
       <div class="tabs" role="tablist" aria-label="Side panel">
         <button id="tab-timeline" class="tab" role="tab" type="button" aria-selected="true" aria-controls="pane-timeline">Timeline</button>
+        <button id="tab-bookmarks" class="tab" role="tab" type="button" aria-selected="false" aria-controls="pane-bookmarks" tabindex="-1">Bookmarks</button>
       </div>
       <section id="pane-timeline" class="pane" role="tabpanel" aria-labelledby="tab-timeline">
         <div class="pane-head">
@@ -74,6 +116,13 @@
         </div>
         <p id="timeline-empty" class="muted pad">Nothing has happened yet. Events appear as the session goes on.</p>
         <ol id="timeline-list" class="timeline" role="log" aria-label="Session timeline" aria-live="off" tabindex="0"></ol>
+      </section>
+      <section id="pane-bookmarks" class="pane" role="tabpanel" aria-labelledby="tab-bookmarks" hidden>
+        <div class="pane-head">
+          <button type="button" id="bookmark-add" class="btn">Add bookmark (B)</button>
+        </div>
+        <p id="bookmarks-empty" class="muted pad">No bookmarks yet. Press B to mark the current moment.</p>
+        <ol id="bookmark-list" class="bookmarks" aria-label="Bookmarks"></ol>
       </section>
     </aside>
   </div>
