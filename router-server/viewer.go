@@ -28,7 +28,7 @@ var viewerContentTypes = map[string]string{
 }
 
 func setViewerHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", viewerCSP)
+	h.Set("Content-Security-Policy", viewerCSPFor(viewerAIOrigins))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-cache")
@@ -50,6 +50,10 @@ func handleViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/viewer/")
+	if name == "config.json" {
+		handleViewerConfig(w, r)
+		return
+	}
 	if name == "" {
 		name = "index.html"
 	}

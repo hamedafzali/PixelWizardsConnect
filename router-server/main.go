@@ -38,6 +38,7 @@ func initConfig() {
 	rateLimitWindow = getDurationEnv("RATE_LIMIT_WINDOW", time.Minute)
 	rateLimitMax = getIntEnv("RATE_LIMIT_MAX", 10)
 	initSignalConfig()
+	initViewerAIConfig()
 
 	cidrs, err := parseTrustedProxyCIDRs(getEnv("TRUSTED_PROXY_CIDRS", ""))
 	if err != nil {
@@ -150,6 +151,7 @@ func main() {
 	fmt.Printf("  code_ttl=%s  cleanup=%s  rate_limit=%d/%s\n",
 		codeTTL, cleanupInterval, rateLimitMax, rateLimitWindow)
 	fmt.Printf("  signal_allowed_origins=%d\n", len(signalAllowedOrigins))
+	fmt.Printf("  viewer_ai_origins=%d\n", len(viewerAIOrigins))
 
 	if err := http.ListenAndServe(":"+serverPort, mux); err != nil {
 		log.Fatal("Server failed to start:", err)

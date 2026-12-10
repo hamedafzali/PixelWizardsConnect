@@ -107,6 +107,25 @@ A browser always sends an `Origin` header, so **add your public origin to `SIGNA
 `/signal` is refused with `403`. When running behind a TLS proxy, the page is then `https://` and
 the viewer uses `wss://` automatically.
 
+#### Optional: AI copilot in the browser viewer (`PW_VIEWER_AI_ORIGINS`)
+
+Off by default. With the variable unset or empty the viewer has no AI copilot, advertises no AI feature
+to the host, and the CSP above is unchanged. To allow it, set `PW_VIEWER_AI_ORIGINS` to a comma-separated
+list of the AI servers the expert's browser may call directly, for example
+`PW_VIEWER_AI_ORIGINS=http://localhost:11434,https://llm.example.org`.
+
+- Each entry must be exactly `scheme://host[:port]`: `https`, or `http` only for `localhost`,
+  `127.0.0.1` or `[::1]`. No wildcards, paths, queries, credentials, quotes, semicolons or spaces.
+- An invalid entry is dropped and logged at startup (`PW_VIEWER_AI_ORIGINS: ignoring ...`); the others
+  still apply. The AI feature can only get narrower on a typo, never wider.
+- The valid origins are appended to `connect-src` only; every other CSP directive is unchanged.
+- The page reads the list from `GET /viewer/config.json` (`{"aiOrigins":["..."]}`, same security headers)
+  and refuses to call any origin that is not in it.
+- The browser calls the AI server itself, so **the AI server must allow the viewer's origin via CORS**.
+  For Ollama set `OLLAMA_ORIGINS` to the viewer origin (for example `OLLAMA_ORIGINS=https://router.example.org`).
+- The page sends text only, and only after the host has granted AI consent for the session. An API key, if
+  any, is typed into the panel and held in memory; it is never stored or logged.
+
 ### GET /health
 
 Check server health and status. `hosts` is the number of open `/signal` registrations.
