@@ -31,6 +31,8 @@ public enum SessionEventKind
     BookmarkUpdated,
     BookmarkRemoved,
     CollaborationMessageRejected,
+    /// <summary>The host hid or showed the helper's drawings on its own screen (local only; the shared board is unchanged).</summary>
+    OverlayVisibilityChanged,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>
