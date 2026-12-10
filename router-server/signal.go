@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +31,8 @@ var (
 	signalPingInterval    time.Duration
 	signalPongTimeout     time.Duration
 	signalResumeWindow    time.Duration
+	// signalAllowedOrigins is the normalized set of browser Origins allowed on /signal.
+	signalAllowedOrigins map[string]bool
 )
 
 // signalWriteTimeout bounds one write to a peer, so a peer that stopped reading cannot hold up
@@ -48,7 +53,79 @@ func initSignalConfig() {
 	signalPingInterval = getDurationEnv("SIGNAL_PING_INTERVAL", 20*time.Second)
 	signalPongTimeout = getDurationEnv("SIGNAL_PONG_TIMEOUT", 10*time.Second)
 	signalResumeWindow = getDurationEnv("SIGNAL_RESUME_WINDOW", 60*time.Second)
+	origins, err := parseAllowedOrigins(getEnv("SIGNAL_ALLOWED_ORIGINS", ""))
+	if err != nil {
+		log.Fatalf("invalid SIGNAL_ALLOWED_ORIGINS: %v", err)
+	}
+	signalAllowedOrigins = origins
 	initTurnConfig()
+}
+
+// normalizeOrigin turns scheme://host[:port] into a canonical form: lower-case scheme and host,
+// default ports (443 for https, 80 for http) dropped, one trailing slash tolerated. Anything
+// that is not an http/https origin (a path, query, userinfo, other scheme, no host) is an error.
+func normalizeOrigin(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSuffix(raw, "/"))
+	if err != nil {
+		return "", fmt.Errorf("%q is not a valid origin: %w", raw, err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("%q: scheme must be http or https", raw)
+	}
+	if u.Hostname() == "" || u.Opaque != "" || u.User != nil || u.Path != "" ||
+		u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return "", fmt.Errorf("%q must be scheme://host[:port] with no path, query or userinfo", raw)
+	}
+	host := strings.ToLower(u.Hostname())
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	port := u.Port()
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		port = ""
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	return scheme + "://" + host, nil
+}
+
+// parseAllowedOrigins parses a comma-separated origin list. Empty yields an empty allow-list;
+// an invalid entry is an error (fail closed rather than silently ignore a typo).
+func parseAllowedOrigins(raw string) (map[string]bool, error) {
+	set := make(map[string]bool)
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		n, err := normalizeOrigin(entry)
+		if err != nil {
+			return nil, err
+		}
+		set[n] = true
+	}
+	return set, nil
+}
+
+// originAllowed reports whether a request's Origin header may open a /signal socket. A request
+// without an Origin header is allowed: native clients (the .NET apps) send none, while browsers
+// always send one. Origin is a browser CSRF/cross-site control, not authentication; a non-browser
+// client can send any value or none. "null" is always rejected.
+func originAllowed(r *http.Request) bool {
+	vals := r.Header.Values("Origin")
+	if len(vals) == 0 {
+		return true
+	}
+	if len(vals) > 1 {
+		return false
+	}
+	n, err := normalizeOrigin(strings.TrimSpace(vals[0]))
+	if err != nil {
+		return false // includes "null"
+	}
+	return signalAllowedOrigins[n]
 }
 
 // ── Messages ─────────────────────────────────────────────────────────────────
@@ -223,8 +300,15 @@ func handleSignal(w http.ResponseWriter, r *http.Request) {
 	signalWG.Add(1)
 	defer signalWG.Done()
 
-	// Origin is not checked in v1 (docs/SIGNALING.md); the Phase 5 browser viewer adds an
-	// allow-list.
+	// Origin check first: a rejected request is answered 403 before any upgrade, and never
+	// reaches the per-IP socket counters or creates a peer.
+	if !originAllowed(r) {
+		log.Printf("signal: rejected origin %q from %s", r.Header.Get("Origin"), clientIP(r))
+		http.Error(w, "origin not allowed", http.StatusForbidden)
+		return
+	}
+	// The library's own Origin check is skipped (InsecureSkipVerify) because originAllowed
+	// above has already applied the allow-list.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		InsecureSkipVerify: true,
 		CompressionMode:    websocket.CompressionDisabled,

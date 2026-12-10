@@ -149,6 +149,7 @@ func main() {
 	fmt.Printf("Router Server starting on port %s\n", serverPort)
 	fmt.Printf("  code_ttl=%s  cleanup=%s  rate_limit=%d/%s\n",
 		codeTTL, cleanupInterval, rateLimitMax, rateLimitWindow)
+	fmt.Printf("  signal_allowed_origins=%d\n", len(signalAllowedOrigins))
 
 	if err := http.ListenAndServe(":"+serverPort, mux); err != nil {
 		log.Fatal("Server failed to start:", err)

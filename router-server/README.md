@@ -69,6 +69,13 @@ Limits, with defaults, set by environment variable: `SIGNAL_MAX_FRAME_BYTES` (65
 `SIGNAL_FIRST_MSG_TIMEOUT` (10s), `SIGNAL_PING_INTERVAL` (20s), `SIGNAL_PONG_TIMEOUT` (10s) and
 `SIGNAL_RESUME_WINDOW` (60s).
 
+`SIGNAL_ALLOWED_ORIGINS` is a comma-separated list of exact browser origins (`scheme://host[:port]`,
+for example `https://viewer.example.org`) allowed to open `/signal`. It is empty by default. A
+request with no `Origin` header (native clients) is always allowed; a request with an `Origin`
+header must match an entry (scheme and host case-insensitive, default ports ignored) or it gets
+`403` before the upgrade. `Origin: null` is always rejected. An invalid entry stops the router at
+startup. This is a browser cross-site control, not authentication.
+
 #### TURN credentials
 
 When `TURN_SECRET` and `TURN_URLS` are both set, `joined` and `peer-joined` carry a `turn` object

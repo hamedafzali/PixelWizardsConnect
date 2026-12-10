@@ -177,7 +177,14 @@ what tests assert.
   both users compare) is not in v1.
 - **The router never logs** SDP, candidates, TURN credentials or resume tokens. It logs codes
   only when they are created and expired, as it does now.
-- **`Origin` is not checked in v1.** The Phase 5 browser viewer adds an allow-list.
+- **`Origin` is checked against an allow-list.** `SIGNAL_ALLOWED_ORIGINS` (comma-separated exact
+  origins, default empty) lists the browser origins that may open `/signal`. A request with no
+  `Origin` header is allowed, because native clients send none; a request with one must match an
+  entry (scheme and host case-insensitive, default ports 443/80 ignored) or the router answers
+  `403` before the upgrade. `Origin: null` is always rejected. Rejected requests create no peer
+  and do not count against the per-IP socket limit. This is a browser CSRF/cross-site control,
+  not authentication: a non-browser client can omit or forge the header. An invalid list entry
+  stops the router at startup.
 - **Every field is attacker-controlled.** The router validates types and sizes before acting
   and closes on anything it does not expect, apart from unknown `type`.
 
