@@ -1,7 +1,7 @@
 # PixelWizard Connect — Wire Protocol (v2)
 
 This is the reference for the `NetworkMessage`/`TcpTransport` binary protocol used between
-desktop peers (and, from Phase 6, the Flutter mobile client). It is meant to be complete
+desktop peers (and, from Phase 8, the Flutter mobile client). It is meant to be complete
 enough to implement a client from without reading the C#.
 
 It does **not** cover the browser viewer's WebSocket protocol (`WebSocketHostServer.cs`) — that
@@ -148,7 +148,7 @@ in this protocol (declared length must not exceed remaining buffer, and must not
   connection.
 - **v1 peers (pre-Hello builds) cannot interoperate with v2 at all**, and this is by design,
   not an oversight. No real v1 peers are deployed today (this is a pre-1.0 solo prototype), so
-  restoring interop was judged not worth building. What matters from Phase 6 onward — once a
+  restoring interop was judged not worth building. What matters from Phase 8 onward — once a
   Flutter client ships to app stores and users can be running old versions for months — is that
   this boundary **fails comprehensibly instead of opaquely**. A future client implementer needs
   to know exactly how "the other peer is just old" is recognized and what the user is told,
@@ -212,6 +212,16 @@ in this protocol (declared length must not exceed remaining buffer, and must not
 | `HelloAck` | 71 | Control | `HelloMessage` (see above) |
 | `HelloRejected` | 72 | Control | `HelloRejectedMessage` (see above) |
 | `StreamFrame` | 80 | **Media** | `StreamFrameMessage` (see below) |
+| `AnnotationOp` | 90 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** See "Collaboration and AI messages" |
+| `FreezeFrame` | 91 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `BookmarkOp` | 100 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `TimelineMarker` | 101 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `AiConsentRequest` | 110 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `AiConsentDecision` | 111 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `AiConsentRevoked` | 112 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `AiContext` | 113 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+
+Values 90-119 are reserved for collaboration and AI messages.
 
 "Plane" is a static property of the type (`MessageTypeExtensions.GetPlane`), not runtime
 state. In Phase 1, Control and Media both travel over the same TCP connection — Phase 4 is
@@ -255,6 +265,172 @@ Field-width reasoning:
 Nothing in Phase 1 produces a real second stream — the exit criterion is that two concurrent
 streams are *representable*, not that anything wires one up. That wiring is Phase 4's WebRTC
 track work.
+
+## Collaboration and AI messages (reserved, Phase 5/6)
+
+> **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** Everything in this
+> section is a specification for future work. No build sends or parses these messages today, and
+> the values below are not yet defined in `MessageType.cs`. Design rationale is in
+> [ADR-002](ADR-002-ai-collaboration-and-timeline.md).
+
+Values **90-119 are reserved** for collaboration and AI messages. All messages here:
+
+- are **Control plane** (they travel on the `control` channel over WebRTC);
+- are **dropped by the host before approval** (and after stop or revoke), exactly like input;
+- use **little-endian** for every multi-byte integer and `float32`, and UTF-8 for text;
+- use the standard `NetworkMessage` frame, with the layouts below as `data`;
+- bounds-check every length-prefixed field like the rest of this protocol: a declared length that
+  is negative or exceeds the remaining buffer throws a typed exception and never truncates
+  silently, and a field above its stated maximum is rejected as malformed.
+
+### Capability negotiation: the optional Hello `Features` byte
+
+`Hello` and `HelloAck` gain an **optional trailing fifth byte**:
+
+```
+[1 ProtocolVersion][1 Role][1 Codecs][1 MaxConcurrentStreams][1 Features, optional]
+```
+
+| Bit | Value | Feature |
+|---|---|---|
+| 0 | 1 | Annotations |
+| 1 | 2 | FreezeFrame |
+| 2 | 4 | Bookmarks |
+| 3 | 8 | AiCopilot |
+
+Bits 4-7 are reserved and must be sent as 0 and ignored on receipt.
+
+- A 4-byte Hello means `Features = 0`. This is safe today: `HelloMessage.Deserialize`
+  (`src/PixelWizard.Protocol/HelloMessages.cs`) reads exactly four bytes and ignores anything
+  after them, so a peer that predates `Features` accepts a 5-byte Hello and reads the first four.
+- A peer sends a collaboration message only when the other peer advertised the matching bit.
+  Bookmark and `TimelineMarker` messages need the Bookmarks bit; the AI messages need AiCopilot.
+- Unknown message types are still skipped (see "Unknown message types"), so an old peer that
+  receives one anyway is unaffected.
+- `ProtocolVersion` stays `2`. Nothing here changes an existing layout.
+
+### Shared types
+
+**FrameRef (6 bytes)**
+
+```
+[1 byte StreamId][1 byte RefKind][4-byte Value, little-endian uint32]
+```
+
+`RefKind` `1` = `StreamFrame` `SequenceNumber` (JPEG / `media-jpeg` path); `2` = RTP timestamp
+(90 kHz) of the H.264 access unit.
+
+**Author role byte** (`authorRole`, `initiatorRole`): `1` = host, `2` = viewer. This is **not**
+the Hello `Role` byte (`PeerRole`: `1` = Full, `2` = ShareOnly); the values overlap but the
+meanings do not. A receiver checks it against the sender's actual session role and treats a
+mismatch as malformed.
+
+**Pose (80 bytes)**: 16 `float32` camera transform (4x4 matrix) followed by 4 `float32`
+intrinsics (fx, fy, cx, cy). Present only when the `hasPose` flag is set. Unused by the
+screen-space resolver.
+
+### AnnotationOp (90, reserved)
+
+```
+[1 op][16 id][1 authorRole][FrameRef 6]
+[1 shape][1 colorIndex][1 widthPx][1 flags]
+[Pose 80, only if flags bit0]
+[2 pointCount, uint16][pointCount x (float32 x, float32 y)]
+[2 textLen, uint16][textLen bytes UTF-8 text]
+```
+
+`op`: `1` add, `2` update, `3` remove, `4` clear-all.
+
+Update and remove apply only to annotations the sender authored, except that the host may
+remove any annotation. Clear-all removes every annotation regardless of author and may be sent by
+either peer. See ADR-002 B3.
+
+Which fields each op carries:
+
+| op | Fields present |
+|---|---|
+| 1 add, 2 update | Everything above. An update replaces the whole annotation with that `id` |
+| 3 remove | `[1 op][16 id]` only (17 bytes) |
+| 4 clear-all | `[1 op]` only (1 byte) |
+
+`shape`: `1` stroke, `2` arrow, `3` rectangle, `4` ellipse, `5` text, `6` laser.
+`flags`: bit0 `hasPose`, bit1 `ephemeral`; other bits must be 0. Shape `6` (laser) is always
+ephemeral whatever bit1 says; bit1 is ignored on other shapes in this revision. `colorIndex` indexes a fixed
+palette (not an RGB value). `widthPx` is the stroke width in pixels at the host's display scale.
+
+Coordinates are normalized to 0..1 of the referenced frame; values outside 0..1 or NaN are
+malformed. Bounds:
+
+- `pointCount` at most 4096; a text shape has `pointCount` 1 (its anchor), a laser has at least 1.
+- `textLen` at most 480 bytes and at most 120 characters (UTF-8, up to 4 bytes per character).
+  `textLen` is 0 for every shape except text.
+- The host must render text in one fixed style regardless of any field (see ADR-002 B3).
+
+### FreezeFrame (91, reserved)
+
+```
+[1 state][FrameRef 6][1 initiatorRole]
+```
+
+`state`: `0` off, `1` on. For `state` 0 the `FrameRef` is zero-filled and ignored. Fixed 8 bytes.
+
+### BookmarkOp (100, reserved)
+
+```
+[1 op][16 id][FrameRef 6][1 authorRole][8 UtcTicks, little-endian int64]
+[2 labelLen, uint16][label UTF-8][2 noteLen, uint16][note UTF-8]
+```
+
+`op`: `1` add, `2` update, `3` remove. For remove only `[1 op][16 id]` is present. Update and
+remove apply only to bookmarks the sender authored. `UtcTicks` is
+`DateTime.Ticks` in UTC, like `NetworkMessage.Timestamp`. Bounds: `labelLen` at most 320 bytes (80
+characters), `noteLen` at most 8000 bytes (2000 characters). Tags are not on the wire in this
+revision.
+
+### TimelineMarker (101, reserved)
+
+An optional shared marker such as "issue reproduced".
+
+```
+[16 id][8 UtcTicks, little-endian int64][2 len, uint16][len bytes UTF-8 text]
+```
+
+`len` at most 320 bytes (80 characters).
+
+### AiConsentRequest (110, reserved; viewer to host)
+
+```
+[1 scopes][1 providerKind][2 len, uint16][len bytes UTF-8 provider display name / host]
+```
+
+`scopes` bit flags: `1` Timeline, `2` ScreenText; at least one must be set. `providerKind`: `1`
+local, `2` cloud. `len` at most 256 bytes. The host shows this text in its consent modal, so it is
+untrusted display text and must be rendered as plain text.
+
+### AiConsentDecision (111, reserved; host to viewer)
+
+```
+[1 granted][1 scopesGranted]
+```
+
+`granted` is `0` or `1`. `scopesGranted` is a subset of the requested scopes and is `0` when
+`granted` is `0`. Consent is per session and is never remembered.
+
+### AiConsentRevoked (112, reserved; either direction)
+
+No payload (empty `data`). A host revoke is authoritative: the viewer stops using any `AiContext`
+immediately. A viewer sends it to withdraw its own request or to end copilot use.
+
+### AiContext (113, reserved; host to viewer)
+
+```
+[1 scope][4 seq, uint32][2 redactionCount, uint16][4 len, little-endian int32][len bytes UTF-8 redacted text]
+```
+
+Sent only while AI consent is active, and only for a scope the host granted. `scope` is `1`
+Timeline or `2` ScreenText. `len` is bounds-checked like every other 4-byte length (not negative,
+not beyond the buffer) and is at most 65536 bytes. The host records the exact text it sends on its
+own timeline. A viewer receiving `AiContext` with no active consent discards it.
 
 ## Security posture
 
