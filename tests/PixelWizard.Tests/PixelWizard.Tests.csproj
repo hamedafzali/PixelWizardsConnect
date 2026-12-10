@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\PixelWizard.Media\PixelWizard.Media.csproj" />
     <!-- MacRawCaptureTests (skips off macOS / without Screen Recording permission). -->
     <ProjectReference Include="..\..\src\PixelWizard.MacHost\PixelWizard.MacHost.csproj" />
+    <ProjectReference Include="..\..\src\PixelWizard.AI\PixelWizard.AI.csproj" />
   </ItemGroup>
   <!-- WindowsHost (System.Drawing) is only compilable from the net9.0-windows TFM: a
        net9.0 project cannot reference a net9.0-windows project (NU1201). -->
@@ -46,16 +47,10 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**\*.bin" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\fixtures\ScreenChangeDetector\*.png"
-          Link="Fixtures\ScreenChangeDetector\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\ScreenChangeDetector\*.png" Link="Fixtures\ScreenChangeDetector\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Collaboration wire vectors shared with the browser JS tests. -->
-    <None Include="..\fixtures\collab\*.hex"
-          Link="Fixtures\Collab\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\collab\*.hex" Link="Fixtures\Collab\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Golden messages shared with the router's Go tests (SignalingGoldenTests). -->
-    <None Include="..\..\router-server\testdata\signaling\*.json"
-          Link="signaling\%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\router-server\testdata\signaling\*.json" Link="signaling\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
