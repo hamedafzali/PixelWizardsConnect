@@ -162,9 +162,9 @@ const fixture = (name) => fromHex(readFileSync(`${fixtureDir}${name}.hex`, 'utf8
 const fixtureNames = () => readdirSync(fixtureDir).filter((n) => n.endsWith('.hex')).map((n) => n.slice(0, -4));
 const GOLDEN_ID = '00112233445566778899aabbccddeeff';
 
-test('the collab fixtures directory is present (13 vectors)', () => {
+test('the collab fixtures directory is present (22 vectors)', () => {
   assert.equal(existsSync(fixtureDir), true);
-  assert.equal(fixtureNames().length, 13);
+  assert.equal(fixtureNames().length, 22);
 });
 
 test('golden: annotation add arrow (viewer) decodes and re-encodes identically', () => {

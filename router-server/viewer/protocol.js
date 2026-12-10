@@ -18,6 +18,12 @@ export const MessageType = Object.freeze({
   AnnotationOp: 90,
   FreezeFrame: 91,
   BookmarkOp: 100,
+  TimelineMarker: 101,
+  AiConsentRequest: 110,
+  AiConsentDecision: 111,
+  AiConsentRevoked: 112,
+  AiContext: 113,
+  AiSummaryOffer: 114,
 });
 
 export const PROTOCOL_VERSION = 2;

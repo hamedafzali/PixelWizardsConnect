@@ -1,5 +1,6 @@
-// AnnotationOp (90), FreezeFrame (91) and BookmarkOp (100) codecs, exactly per docs/PROTOCOL.md
-// "Collaboration and AI messages". Little-endian throughout. Decoders treat every byte as hostile.
+// AnnotationOp (90), FreezeFrame (91), BookmarkOp (100), TimelineMarker (101) and AI (110-114) codecs,
+// exactly per docs/PROTOCOL.md "Collaboration and AI messages". Little-endian throughout.
+// Decoders treat every byte as hostile.
 import { ProtocolError } from './framing.js';
 import { Reader, readFrameRef, writeFrameRef } from './protocol.js';
 
@@ -239,4 +240,161 @@ export function decodeBookmarkOp(data) {
   const note = decodeText(r.take(noteLen), MAX_NOTE_BYTES, MAX_NOTE_CHARS, 'bookmark note');
   noTrailing(r);
   return { op, id, frameRef, authorRole, utcTicks, label, note };
+}
+
+// ── TimelineMarker (101) ─────────────────────────────────────────────────────
+
+export const MAX_TICKS = 3155378975999999999n; // DateTime.MaxValue.Ticks
+
+/** [16 id][8 UtcTicks i64][2 len][text]. Text is at most 320 bytes and 80 characters. */
+export function encodeTimelineMarker({ id, utcTicks, text }) {
+  checkId(id);
+  if (typeof utcTicks !== 'bigint' || utcTicks < 0n || utcTicks > MAX_TICKS) throw new RangeError('UtcTicks out of range');
+  const bytes = encoder.encode(text ?? '');
+  if (bytes.length > MAX_LABEL_BYTES || charCount(text ?? '') > MAX_LABEL_CHARS) throw new RangeError('marker text too long');
+  const out = new Uint8Array(ID_BYTES + 8 + 2 + bytes.length);
+  const view = new DataView(out.buffer);
+  out.set(id, 0);
+  view.setBigInt64(ID_BYTES, utcTicks, true);
+  view.setUint16(ID_BYTES + 8, bytes.length, true);
+  out.set(bytes, ID_BYTES + 10);
+  return out;
+}
+
+export function decodeTimelineMarker(data) {
+  const r = new Reader(data);
+  const id = r.take(ID_BYTES).slice();
+  const utcTicks = r.i64();
+  if (utcTicks < 0n || utcTicks > MAX_TICKS) throw new ProtocolError('UtcTicks out of range');
+  const len = r.u16();
+  if (len > r.remaining) throw new ProtocolError('marker text overruns the buffer');
+  const text = decodeText(r.take(len), MAX_LABEL_BYTES, MAX_LABEL_CHARS, 'marker text');
+  noTrailing(r);
+  return { id, utcTicks, text };
+}
+
+// ── AI messages (110-114) ────────────────────────────────────────────────────
+
+export const AiScopes = Object.freeze({ None: 0, Timeline: 1, ScreenText: 2 });
+export const AiProviderKind = Object.freeze({ Local: 1, Cloud: 2 });
+export const MAX_AI_PROVIDER_NAME_BYTES = 256;
+export const MAX_AI_CONTEXT_BYTES = 65536;
+export const MAX_AI_SUMMARY_BYTES = 32768;
+
+// BOM-preserving, like the .NET side, so the bytes round-trip.
+const strictDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+function decodeBody(bytes, what) {
+  try {
+    return strictDecoder.decode(bytes);
+  } catch {
+    throw new ProtocolError(`${what} is not valid UTF-8`);
+  }
+}
+
+/** 110, viewer to host: [1 scopes][1 providerKind][2 len][name]. */
+export function encodeAiConsentRequest({ scopes, providerKind, name }) {
+  if (!Number.isInteger(scopes) || scopes < 1 || scopes > 3) throw new RangeError('scopes must be 1..3');
+  if (providerKind !== AiProviderKind.Local && providerKind !== AiProviderKind.Cloud) throw new RangeError('unknown providerKind');
+  const bytes = encoder.encode(name ?? '');
+  if (bytes.length > MAX_AI_PROVIDER_NAME_BYTES) throw new RangeError('provider name too long');
+  const out = new Uint8Array(4 + bytes.length);
+  new DataView(out.buffer).setUint16(2, bytes.length, true);
+  out[0] = scopes;
+  out[1] = providerKind;
+  out.set(bytes, 4);
+  return out;
+}
+
+export function decodeAiConsentRequest(data) {
+  const r = new Reader(data);
+  const scopes = r.u8();
+  if (scopes < 1 || scopes > 3) throw new ProtocolError('bad AI scopes');
+  const providerKind = r.u8();
+  if (providerKind !== AiProviderKind.Local && providerKind !== AiProviderKind.Cloud) throw new ProtocolError('bad providerKind');
+  const len = r.u16();
+  if (len > MAX_AI_PROVIDER_NAME_BYTES) throw new ProtocolError('provider name too long');
+  if (len > r.remaining) throw new ProtocolError('provider name overruns the buffer');
+  const name = decodeBody(r.take(len), 'provider name');
+  noTrailing(r);
+  return { scopes, providerKind, name };
+}
+
+/** 111, host to viewer: exactly [1 granted][1 scopesGranted]. */
+export function encodeAiConsentDecision({ granted, scopesGranted }) {
+  if (typeof granted !== 'boolean') throw new RangeError('granted must be a boolean');
+  if (!Number.isInteger(scopesGranted) || scopesGranted < 0 || scopesGranted > 3) throw new RangeError('scopesGranted out of range');
+  if (granted ? scopesGranted === 0 : scopesGranted !== 0) throw new RangeError('scopesGranted does not match granted');
+  return Uint8Array.of(granted ? 1 : 0, scopesGranted);
+}
+
+export function decodeAiConsentDecision(data) {
+  if (data.length !== 2) throw new ProtocolError('AiConsentDecision is not 2 bytes');
+  const [g, scopesGranted] = data;
+  if (g !== 0 && g !== 1) throw new ProtocolError('bad granted flag');
+  if (scopesGranted > 3) throw new ProtocolError('bad scopesGranted');
+  if (g === 1 ? scopesGranted === 0 : scopesGranted !== 0) throw new ProtocolError('scopesGranted does not match granted');
+  return { granted: g === 1, scopesGranted };
+}
+
+/** 112, either direction: no payload at all. */
+export function encodeAiConsentRevoked() {
+  return new Uint8Array(0);
+}
+
+export function decodeAiConsentRevoked(data) {
+  if (data.length !== 0) throw new ProtocolError('AiConsentRevoked must be empty');
+  return {};
+}
+
+/** 113, host to viewer: [1 scope][4 seq u32][2 redactionCount u16][4 len i32][text]. Scope is exactly 1 or 2. */
+export function encodeAiContext({ scope, seq, redactionCount, text }) {
+  if (scope !== AiScopes.Timeline && scope !== AiScopes.ScreenText) throw new RangeError('scope must be 1 or 2');
+  const bytes = encoder.encode(text ?? '');
+  if (bytes.length > MAX_AI_CONTEXT_BYTES) throw new RangeError('context too long');
+  const out = new Uint8Array(11 + bytes.length);
+  const view = new DataView(out.buffer);
+  out[0] = scope;
+  view.setUint32(1, seq >>> 0, true);
+  view.setUint16(5, Math.min(65535, Math.max(0, redactionCount | 0)), true);
+  view.setInt32(7, bytes.length, true);
+  out.set(bytes, 11);
+  return out;
+}
+
+export function decodeAiContext(data) {
+  const r = new Reader(data);
+  const scope = r.u8();
+  if (scope !== AiScopes.Timeline && scope !== AiScopes.ScreenText) throw new ProtocolError('bad AI context scope');
+  const seq = r.u32();
+  const redactionCount = r.u16();
+  const len = r.i32();
+  if (len < 0 || len > r.remaining) throw new ProtocolError('AiContext length overruns the buffer');
+  if (len > MAX_AI_CONTEXT_BYTES) throw new ProtocolError('AiContext too long');
+  const text = decodeBody(r.take(len), 'AiContext text');
+  noTrailing(r);
+  return { scope, seq, redactionCount, text };
+}
+
+/** 114, viewer to host: [16 id][4 len i32][text], at most 32768 bytes. */
+export function encodeAiSummaryOffer({ id, text }) {
+  checkId(id);
+  const bytes = encoder.encode(text ?? '');
+  if (bytes.length > MAX_AI_SUMMARY_BYTES) throw new RangeError('summary too long');
+  const out = new Uint8Array(ID_BYTES + 4 + bytes.length);
+  out.set(id, 0);
+  new DataView(out.buffer).setInt32(ID_BYTES, bytes.length, true);
+  out.set(bytes, ID_BYTES + 4);
+  return out;
+}
+
+export function decodeAiSummaryOffer(data) {
+  const r = new Reader(data);
+  const id = r.take(ID_BYTES).slice();
+  const len = r.i32();
+  if (len < 0 || len > r.remaining) throw new ProtocolError('AiSummaryOffer length overruns the buffer');
+  if (len > MAX_AI_SUMMARY_BYTES) throw new ProtocolError('AiSummaryOffer too long');
+  const text = decodeBody(r.take(len), 'summary text');
+  noTrailing(r);
+  return { id, text };
 }
