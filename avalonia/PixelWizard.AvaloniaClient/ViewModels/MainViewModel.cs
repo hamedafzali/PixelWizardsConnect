@@ -148,16 +148,6 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
 
     // ── Internal state ────────────────────────────────────────────────────────
 
-    // H.264 is advertised only when FFmpeg loaded and the encoder (host) / decoder (viewer) opened.
-    // Whether it is used also needs the peer to advertise it and the transport to be WebRTC.
-    private static HelloMessage BuildHello(bool h264) => new()
-    {
-        ProtocolVersion = ProtocolVersions.Current,
-        Role = PeerRole.Full,
-        Codecs = h264 ? SupportedCodecs.Jpeg | SupportedCodecs.H264 : SupportedCodecs.Jpeg,
-        MaxConcurrentStreams = 1
-    };
-
     public Func<string, Task>?       ClipboardCallback   { get; set; }
     public Func<Task<string?>>?      GetClipboardCallback { get; set; }
 
@@ -184,8 +174,8 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
         Chat = new ChatViewModel(ActiveChatLink,
             () => GetClipboardCallback?.Invoke() ?? Task.FromResult<string?>(null));
         System.Diagnostics.Debug.WriteLine($"[Video] {FfmpegBootstrap.Status}");
-        Viewer = new ViewerViewModel(this, Chat, _settings, relay, BuildHello(FfmpegBootstrap.CanDecode));
-        Host   = new HostViewModel(this, Chat, _settings, relay, BuildHello(FfmpegBootstrap.CanEncode), hostProvider);
+        Viewer = new ViewerViewModel(this, Chat, _settings, relay, HelloFactory.Viewer(FfmpegBootstrap.CanDecode));
+        Host   = new HostViewModel(this, Chat, _settings, relay, HelloFactory.Host(FfmpegBootstrap.CanEncode), hostProvider);
         Host.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(HostViewModel.IsHostRunning)) UpdateWindowTitle();
