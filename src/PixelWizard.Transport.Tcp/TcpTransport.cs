@@ -45,6 +45,15 @@ namespace PixelWizard.Transport.Tcp
         /// </summary>
         public static bool ForgetPin(string host, int port) => SharedPinStore.Forget($"{host}:{port}");
 
+        /// <summary>
+        /// Replaces the pin for host:port with <paramref name="newFingerprint"/>, but only if the
+        /// stored pin still equals <paramref name="expectedOldFingerprint"/>. Returns false (and
+        /// changes nothing) otherwise. Lets "trust the new certificate" pin exactly the
+        /// fingerprint the user was shown, rather than whatever arrives on the next connect.
+        /// </summary>
+        public static bool ReplacePin(string host, int port, string expectedOldFingerprint, string newFingerprint) =>
+            SharedPinStore.ReplacePin($"{host}:{port}", expectedOldFingerprint, newFingerprint);
+
         public event Action<NetworkMessage>? MessageReceived;
         public event Action? Connected;
         public event Action? Disconnected;

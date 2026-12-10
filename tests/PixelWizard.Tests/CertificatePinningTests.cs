@@ -180,5 +180,27 @@ namespace PixelWizard.Tests
             Assert.False(client.IsConnected);
             Assert.IsType<CertificatePinStoreCorruptedException>(captured);
         }
+
+        [Fact]
+        public async Task ReplacedPin_ToDifferentFingerprint_StillRaisesMismatch()
+        {
+            int port = GetFreePort();
+            string key = $"127.0.0.1:{port}";
+            string old = new string('1', 64);
+            _pinStore.Pin(key, old);
+            // The user "trusted" fingerprint X; the host presents its real cert Y != X.
+            Assert.True(_pinStore.ReplacePin(key, old, new string('2', 64)));
+
+            using var server = await StartServerAsync(port);
+            var client = new TcpTransport(_pinStore);
+            Exception? error = null;
+            client.Error += ex => error = ex;
+
+            await client.ConnectAsync("127.0.0.1", port);
+
+            var mismatch = Assert.IsType<CertificatePinMismatchException>(error);
+            Assert.Equal(new string('2', 64), mismatch.ExpectedFingerprint, ignoreCase: true);
+            Assert.False(client.IsConnected);
+        }
     }
 }

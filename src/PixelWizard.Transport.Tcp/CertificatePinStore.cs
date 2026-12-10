@@ -54,6 +54,30 @@ namespace PixelWizard.Transport.Tcp
             }
         }
 
+        /// <summary>
+        /// Atomically swaps the pin for <paramref name="key"/> to <paramref name="newFingerprint"/>
+        /// only if the current pin equals <paramref name="expectedOld"/> (case-insensitive).
+        /// Returns false and changes nothing otherwise. Throws <see cref="ArgumentException"/>
+        /// if the new fingerprint is not 64 hex characters.
+        /// </summary>
+        public bool ReplacePin(string key, string expectedOld, string newFingerprint)
+        {
+            if (newFingerprint == null || !IsValidFingerprint(newFingerprint))
+                throw new ArgumentException("Fingerprint must be 64 hexadecimal characters.", nameof(newFingerprint));
+
+            lock (Lock)
+            {
+                var pins = Load();
+                if (!pins.TryGetValue(key, out var current) ||
+                    !string.Equals(current, expectedOld, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                // Uppercase hex, as TcpTransport produces fingerprints (Convert.ToHexString).
+                pins[key] = newFingerprint.ToUpperInvariant();
+                Save(pins);
+                return true;
+            }
+        }
+
         public bool Forget(string key)
         {
             lock (Lock)

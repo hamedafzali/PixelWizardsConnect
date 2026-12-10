@@ -372,8 +372,10 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     private CancellationTokenSource? _relayCts;
 
     // Refusing is the default: nothing changes unless the user explicitly trusts. Trusting
-    // only forgets the old pin; the next connect (which the user starts) pins whatever the
-    // host presents then, exactly as on a first connection.
+    // replaces the old pin with exactly the fingerprint the dialog displayed (and only if the
+    // stored pin is still the one shown). Merely forgetting the pin would make the next connect
+    // trust whatever certificate arrives then, so a MITM swapping certificates between the
+    // dialog and the reconnect would win.
     private async Task OfferPinResetAsync(CertificatePinMismatchException mismatch)
     {
         if (PinMismatchCallback == null ||
@@ -382,8 +384,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
         int sep = mismatch.Key.LastIndexOf(':');
         if (sep > 0 && int.TryParse(mismatch.Key[(sep + 1)..], out int port)
-            && TcpTransport.ForgetPin(mismatch.Key[..sep], port))
-            _shell.Status = "Old certificate forgotten. Connect again to trust the host's new certificate.";
+            && TcpTransport.ReplacePin(mismatch.Key[..sep], port,
+                mismatch.ExpectedFingerprint, mismatch.ActualFingerprint))
+            _shell.Status = "New certificate trusted. Connect again to continue.";
     }
 
     private ViewerSession BuildSession(Func<ISessionTransport> transportFactory, string sessionSecret)

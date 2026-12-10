@@ -121,5 +121,43 @@ namespace PixelWizard.Tests
                 Assert.Equal(expected, verify.TryGetPin($"host{i}:1"));
             }
         }
+
+        [Fact]
+        public void ReplacePin_MatchingExpectedOld_StoresNewUppercase()
+        {
+            var store = new CertificatePinStore(_path);
+            store.Pin("host:1", new string('a', 64));
+
+            Assert.True(store.ReplacePin("host:1", new string('A', 64), new string('b', 64)));
+
+            Assert.Equal(new string('B', 64), new CertificatePinStore(_path).TryGetPin("host:1"));
+        }
+
+        [Fact]
+        public void ReplacePin_StaleExpectedOld_ReturnsFalseAndLeavesPinUnchanged()
+        {
+            var store = new CertificatePinStore(_path);
+            store.Pin("host:1", new string('a', 64));
+
+            Assert.False(store.ReplacePin("host:1", new string('c', 64), new string('b', 64)));
+            Assert.False(store.ReplacePin("other:2", new string('a', 64), new string('b', 64)));
+
+            Assert.Equal(new string('a', 64), store.TryGetPin("host:1"));
+            Assert.Null(store.TryGetPin("other:2"));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("abc")]
+        [InlineData("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")]
+        public void ReplacePin_InvalidNewFingerprint_ThrowsAndLeavesPinUnchanged(string bad)
+        {
+            var store = new CertificatePinStore(_path);
+            store.Pin("host:1", new string('a', 64));
+
+            Assert.Throws<ArgumentException>(() => store.ReplacePin("host:1", new string('a', 64), bad));
+
+            Assert.Equal(new string('a', 64), store.TryGetPin("host:1"));
+        }
     }
 }
