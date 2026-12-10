@@ -33,6 +33,20 @@ public enum SessionEventKind
     CollaborationMessageRejected,
     /// <summary>The host hid or showed the helper's drawings on its own screen (local only; the shared board is unchanged).</summary>
     OverlayVisibilityChanged,
+    /// <summary>A shared marker (message 101) added by either peer; logged on both timelines with the same id.</summary>
+    TimelineMarker,
+    AiConsentRequested,
+    AiConsentGranted,
+    AiConsentDenied,
+    AiConsentRevoked,
+    /// <summary>Host: the exact redacted text that left the host (ADR-002 B4).</summary>
+    AiContextSent,
+    /// <summary>Viewer: one model call (provider, scope, bytes, redaction count, latency, outcome). Never the prompt or the answer.</summary>
+    AiInvocation,
+    /// <summary>The viewer shared a post-session summary with the host (explicit action only).</summary>
+    AiSummaryShared,
+    /// <summary>An AI message was malformed, out of order or arrived without consent, and was dropped.</summary>
+    AiMessageRejected,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>
