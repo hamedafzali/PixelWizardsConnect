@@ -4,6 +4,7 @@ import { ViewerConnection, isValidCode, normalizeCode } from './session.js';
 import { JpegScreen } from './media.js';
 import { LocalTimeline, Kind, Severity, formatOffset } from './timeline.js';
 import { describeEnding, describeFailure, WAITING_FOR_HOST } from './messages.js';
+import { loadAiOrigins } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,6 +46,7 @@ export const ctx = {
   lastSequence: null, // newest StreamFrame sequence number seen (JPEG FrameRef)
   lastRtp: null,      // newest RTP timestamp from the video element (H.264 FrameRef)
   usingVideo: false,
+  aiOrigins: [],      // operator-allowed AI origins from /viewer/config.json (empty: AI is not configured)
   announce,
   hooks: [],          // functions called as hook(eventName, payload)
 };
@@ -202,8 +204,9 @@ function startSession(code) {
   endSession(false);
   resetTimeline();
   teardownMedia();
-  const conn = new ViewerConnection();
+  const conn = new ViewerConnection({ aiEnabled: ctx.aiOrigins.length > 0 });
   ctx.conn = conn;
+  emitHooks('session', conn);
   const screen = new JpegScreen(els.canvas, {
     onFrame: (info) => {
       if (conn !== ctx.conn) return;
@@ -232,6 +235,7 @@ function startSession(code) {
   conn.on('jpeg', (frame) => { if (conn === ctx.conn && !ctx.usingVideo) screen.push(frame); });
   conn.on('hostHello', (hello) => { if (conn === ctx.conn) emitHooks('hostHello', hello); });
   conn.on('collab', (type, data) => { if (conn === ctx.conn) emitHooks('collab', { type, data }); });
+  conn.on('ai', (type, data) => { if (conn === ctx.conn) emitHooks('ai', { type, data }); });
   conn.on('failed', (reason, detail) => {
     if (conn !== ctx.conn) return;
     const text = describeFailure(reason);
@@ -335,7 +339,7 @@ els.form.addEventListener('submit', (ev) => {
   els.code.removeAttribute('aria-invalid');
   els.codeError.textContent = '';
   els.code.value = ''; // the code is kept in memory only, never left in the page
-  startSession(code);
+  configReady.then(() => startSession(code));
 });
 
 els.code.addEventListener('input', () => {
@@ -351,6 +355,12 @@ els.disconnect.addEventListener('click', () => {
 });
 
 window.addEventListener('pagehide', () => { ctx.conn?.close(); });
+
+// The operator-allowed AI origins. A session waits for this (it fails closed to "none") so the Hello is right.
+const configReady = loadAiOrigins().then((origins) => {
+  ctx.aiOrigins = origins;
+  emitHooks('config', origins);
+});
 
 resetTimeline();
 showScreen('connect');

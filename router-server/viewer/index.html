@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="viewer.css">
 <script type="module" src="app.js"></script>
 <script type="module" src="workbench.js"></script>
+<script type="module" src="ai-panel.js"></script>
 <link rel="stylesheet" href="workbench.css">
 </head>
 <body>
@@ -109,6 +110,7 @@
       <div class="tabs" role="tablist" aria-label="Side panel">
         <button id="tab-timeline" class="tab" role="tab" type="button" aria-selected="true" aria-controls="pane-timeline">Timeline</button>
         <button id="tab-bookmarks" class="tab" role="tab" type="button" aria-selected="false" aria-controls="pane-bookmarks" tabindex="-1">Bookmarks</button>
+        <button id="tab-ai" class="tab" role="tab" type="button" aria-selected="false" aria-controls="pane-ai" tabindex="-1">AI helper</button>
       </div>
       <section id="pane-timeline" class="pane" role="tabpanel" aria-labelledby="tab-timeline">
         <div class="pane-head">
@@ -128,6 +130,35 @@
         </div>
         <p id="bookmarks-empty" class="muted pad">No bookmarks yet. Press B to mark the current moment.</p>
         <ol id="bookmark-list" class="bookmarks" aria-label="Bookmarks"></ol>
+      </section>
+      <section id="pane-ai" class="pane ai-pane" role="tabpanel" aria-labelledby="tab-ai" aria-label="AI helper" hidden>
+        <div id="ai-disabled" class="pad muted" hidden></div>
+        <div id="ai-body" class="ai-body">
+          <p class="ai-state" role="status"><strong>AI helper:</strong> <span id="ai-state">Off</span></p>
+          <p id="ai-destination" class="muted ai-destination"></p>
+          <form id="ai-form" class="ai-form" autocomplete="off">
+            <label for="ai-endpoint">AI server address</label>
+            <input id="ai-endpoint" class="ai-input" type="url" spellcheck="false" placeholder="https://llm.example.org/v1">
+            <label for="ai-model">Model name</label>
+            <input id="ai-model" class="ai-input" type="text" spellcheck="false" placeholder="llama3">
+            <label for="ai-key">API key (optional, kept in memory only)</label>
+            <input id="ai-key" class="ai-input" type="password" autocomplete="off" spellcheck="false">
+            <div class="ai-actions">
+              <button type="submit" id="ai-enable" class="btn btn-primary">Ask permission to turn on</button>
+              <button type="button" id="ai-off" class="btn" hidden>Turn off</button>
+            </div>
+          </form>
+          <div id="ai-work" class="ai-actions" hidden>
+            <label for="ai-note" class="visually-hidden">Optional note for the AI helper (up to 500 characters)</label>
+            <input id="ai-note" class="ai-input" type="text" maxlength="500" placeholder="Optional note, for example what the problem is">
+            <button type="button" id="ai-suggest" class="btn">Suggest next steps</button>
+            <button type="button" id="ai-summarise" class="btn">Summarise</button>
+          </div>
+          <p id="ai-call" class="ai-call" hidden><span id="ai-call-text">The AI is working</span> <button type="button" id="ai-cancel" class="btn">Cancel</button></p>
+          <p id="ai-message" class="ai-message" role="status" hidden></p>
+          <ol id="ai-list" class="ai-list" aria-label="AI-generated items" aria-live="polite"></ol>
+          <p class="ai-footer">Suggestions can be wrong. Check before you act.</p>
+        </div>
       </section>
     </aside>
   </div>

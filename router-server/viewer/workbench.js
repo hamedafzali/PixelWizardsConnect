@@ -641,7 +641,7 @@ function reviewBookmark(b) {
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
-const tabs = { timeline: [$('tab-timeline'), $('pane-timeline')], bookmarks: [$('tab-bookmarks'), $('pane-bookmarks')] };
+const tabs = { timeline: [$('tab-timeline'), $('pane-timeline')], bookmarks: [$('tab-bookmarks'), $('pane-bookmarks')], ai: [$('tab-ai'), $('pane-ai')] };
 
 function selectTab(name) {
   for (const [k, [tab, pane]] of Object.entries(tabs)) {
@@ -657,7 +657,8 @@ for (const [k, [tab]] of Object.entries(tabs)) {
   tab.addEventListener('keydown', (ev) => {
     if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
     ev.preventDefault();
-    const other = k === 'timeline' ? 'bookmarks' : 'timeline';
+    const names = Object.keys(tabs);
+    const other = names[(names.indexOf(k) + (ev.key === 'ArrowRight' ? 1 : names.length - 1)) % names.length];
     selectTab(other);
     tabs[other][0].focus();
   });
