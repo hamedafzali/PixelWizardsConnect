@@ -14,9 +14,9 @@ public enum CopilotStatus { None, Ok, NoConsent, NothingToSend, Busy, Cancelled,
 /// it, asks the configured provider for text, and audits every call on the viewer timeline. Outputs are the
 /// Core text records only. Nothing here can express an action on any machine (ADR-002 B5).
 /// <para>
-/// Summary after the session: the UI calls <see cref="MarkSessionEnding"/> just before it resets consent.
-/// That keeps a private copy of the context buffered while consent was granted, so <see cref="SummarizeAsync"/>
-/// still works once the session is over. A revoke that happens before that point has already cleared everything.
+/// Summary after the session: when a grant ends because the session ended (<see cref="AiConsentEndReason.SessionEnded"/>,
+/// including an unexpected disconnect), the context buffered under that grant is kept privately so
+/// <see cref="SummarizeAsync"/> still works. A revoke, a denial or a superseding request clears everything at once.
 /// </para>
 /// </summary>
 public sealed class CopilotService : IDisposable
@@ -31,7 +31,6 @@ public sealed class CopilotService : IDisposable
     private readonly List<AiContextItem> _buffer = new();
     private int _bufferChars;
     private List<AiContextItem>? _retained;
-    private bool _ending;
     private int _busy;
     private CancellationTokenSource? _inflight;
 
@@ -66,17 +65,6 @@ public sealed class CopilotService : IDisposable
         CancelInflight();
     }
 
-    /// <summary>Call just before the session's consent is reset at session end, to allow a later summary.</summary>
-    public void MarkSessionEnding()
-    {
-        lock (_gate)
-        {
-            if (!_source.Consent.IsGranted) return;
-            _ending = true;
-            _retained = new List<AiContextItem>(_buffer);
-        }
-    }
-
     // ---- context buffer ----
 
     private void OnContext(AiContextItem item)
@@ -105,15 +93,17 @@ public sealed class CopilotService : IDisposable
             {
                 // A fresh grant starts a fresh session's worth of context.
                 _retained = null;
-                _ending = false;
             }
             return;
         }
         lock (_gate)
         {
+            if (snap.PreviousPhase == AiConsentPhase.Granted && snap.EndReason == AiConsentEndReason.SessionEnded)
+                _retained = new List<AiContextItem>(_buffer);
+            else if (snap.EndReason != AiConsentEndReason.SessionEnded)
+                _retained = null;
             _buffer.Clear();
             _bufferChars = 0;
-            if (!_ending) _retained = null;
         }
         CancelInflight();
     }

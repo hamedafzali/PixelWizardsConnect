@@ -25,6 +25,8 @@ public sealed class AiConsent
     private AiConsentRequest? _request;
     private AiScopes _granted;
     private long _generation;
+    private AiConsentEndReason _endReason;
+    private AiConsentPhase _previous;
     private CancellationTokenSource _grantCts = CreateCancelled();
 
     /// <summary>Raised after every transition, outside the lock.</summary>
@@ -62,6 +64,7 @@ public sealed class AiConsent
         {
             if (_phase == AiConsentPhase.Requested) return false;
             EndGrant();
+            Begin(_phase == AiConsentPhase.Granted ? AiConsentEndReason.Superseded : AiConsentEndReason.None);
             _phase = AiConsentPhase.Requested;
             _request = request;
             _granted = AiScopes.None;
@@ -82,6 +85,7 @@ public sealed class AiConsent
             {
                 if (scopes == AiScopes.None || (scopes & ~_request.Scopes) != 0 || (scopes & ~GrantableScopes) != 0)
                     return false;
+                Begin(AiConsentEndReason.None);
                 _phase = AiConsentPhase.Granted;
                 _granted = scopes;
                 _grantCts = new CancellationTokenSource();
@@ -89,6 +93,7 @@ public sealed class AiConsent
             else
             {
                 if (scopes != AiScopes.None) return false;
+                Begin(AiConsentEndReason.Denied);
                 _phase = AiConsentPhase.Off;
                 _request = null;
                 _granted = AiScopes.None;
@@ -100,18 +105,19 @@ public sealed class AiConsent
     }
 
     /// <summary>Either side withdraws. Returns false if already Off.</summary>
-    public bool Revoke() => ToOff();
+    public bool Revoke() => ToOff(AiConsentEndReason.Revoked);
 
-    /// <summary>Session start/end: forget everything.</summary>
-    public void Reset() => ToOff();
+    /// <summary>Session start/end: the consent ends (reported as <see cref="AiConsentEndReason.SessionEnded"/>).</summary>
+    public void Reset() => ToOff(AiConsentEndReason.SessionEnded);
 
-    private bool ToOff()
+    private bool ToOff(AiConsentEndReason reason)
     {
         AiConsentSnapshot snap;
         lock (_gate)
         {
             if (_phase == AiConsentPhase.Off) return false;
             EndGrant();
+            Begin(reason);
             _phase = AiConsentPhase.Off;
             _request = null;
             _granted = AiScopes.None;
@@ -134,7 +140,13 @@ public sealed class AiConsent
         return Snap();
     }
 
-    private AiConsentSnapshot Snap() => new(_phase, _request, _granted, _generation);
+    private void Begin(AiConsentEndReason reason)
+    {
+        _previous = _phase;
+        _endReason = reason;
+    }
+
+    private AiConsentSnapshot Snap() => new(_phase, _request, _granted, _generation, _endReason, _previous);
 
     private static CancellationTokenSource CreateCancelled()
     {

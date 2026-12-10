@@ -331,8 +331,7 @@ public class CopilotServiceTests
         r.Ctx("something happened");
         r.Provider.Handler = (_, _) => Task.FromResult(new AiCompletion("The summary.\u0002", "m", null, null));
 
-        r.Svc.MarkSessionEnding();
-        r.Source.Consent.Reset();
+        r.Source.Consent.Reset(); // session ended (e.g. the host disconnected), no UI call needed
         Assert.Equal(0, r.Svc.BufferedItemCount);
 
         var s = await r.Svc.SummarizeAsync(default);
@@ -361,7 +360,7 @@ public class CopilotServiceTests
         r.Source.Grant();
         r.Ctx("something");
         r.Source.Consent.Revoke();
-        r.Svc.MarkSessionEnding(); // not granted any more: nothing is retained
+        r.Source.Consent.Reset(); // the later session end must not resurrect revoked context
         Assert.Null(await r.Svc.SummarizeAsync(default));
         Assert.Equal(0, r.Provider.Calls);
     }

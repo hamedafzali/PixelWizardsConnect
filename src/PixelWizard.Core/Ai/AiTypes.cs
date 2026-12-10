@@ -34,5 +34,11 @@ public sealed record AiConsentRequest(AiScopes Scopes, AiProviderKind ProviderKi
 
 public enum AiConsentPhase { Off, Requested, Granted }
 
-/// <summary>An immutable view of <see cref="AiConsent"/>. <see cref="Generation"/> changes on every transition.</summary>
-public sealed record AiConsentSnapshot(AiConsentPhase Phase, AiConsentRequest? Request, AiScopes GrantedScopes, long Generation);
+/// <summary>Why the most recent transition left Requested or Granted. Lets the copilot tell a revoke (forget
+/// everything now) from a session end (a post-session summary may still use what was granted).</summary>
+public enum AiConsentEndReason { None, Denied, Revoked, Superseded, SessionEnded }
+
+/// <summary>An immutable view of <see cref="AiConsent"/>. <see cref="Generation"/> changes on every transition.
+/// <see cref="EndReason"/> is set on a transition out of Requested/Granted and None otherwise.</summary>
+public sealed record AiConsentSnapshot(AiConsentPhase Phase, AiConsentRequest? Request, AiScopes GrantedScopes, long Generation,
+    AiConsentEndReason EndReason = AiConsentEndReason.None, AiConsentPhase PreviousPhase = AiConsentPhase.Off);

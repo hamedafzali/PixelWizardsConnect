@@ -151,4 +151,29 @@ public class AiConsentTests
         Assert.True(new AiConsentRequest(AiScopes.Timeline, AiProviderKind.Local, new string('a', 64)).IsValid);
         Assert.False(new AiConsentRequest(AiScopes.Timeline, AiProviderKind.Local, new string('a', 65)).IsValid);
     }
+
+    [Fact]
+    public void EveryExit_ReportsWhyAndFromWhere()
+    {
+        var c = new AiConsent();
+        var seen = new List<AiConsentSnapshot>();
+        c.Changed += seen.Add;
+
+        c.TryRequest(Local);
+        Assert.Equal((AiConsentEndReason.None, AiConsentPhase.Off), (seen[^1].EndReason, seen[^1].PreviousPhase));
+        c.TryDecide(false, AiScopes.None);
+        Assert.Equal((AiConsentEndReason.Denied, AiConsentPhase.Requested), (seen[^1].EndReason, seen[^1].PreviousPhase));
+
+        c.TryRequest(Local); c.TryDecide(true, AiScopes.Timeline);
+        Assert.Equal((AiConsentEndReason.None, AiConsentPhase.Requested), (seen[^1].EndReason, seen[^1].PreviousPhase));
+        c.TryRequest(Local);
+        Assert.Equal((AiConsentEndReason.Superseded, AiConsentPhase.Granted), (seen[^1].EndReason, seen[^1].PreviousPhase));
+
+        c.TryDecide(true, AiScopes.Timeline); c.Revoke();
+        Assert.Equal((AiConsentEndReason.Revoked, AiConsentPhase.Granted), (seen[^1].EndReason, seen[^1].PreviousPhase));
+
+        c.TryRequest(Local); c.TryDecide(true, AiScopes.Timeline); c.Reset();
+        Assert.Equal((AiConsentEndReason.SessionEnded, AiConsentPhase.Granted), (seen[^1].EndReason, seen[^1].PreviousPhase));
+        Assert.Equal(AiConsentEndReason.SessionEnded, c.Snapshot.EndReason);
+    }
 }
