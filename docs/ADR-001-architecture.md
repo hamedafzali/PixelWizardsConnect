@@ -226,6 +226,9 @@ in the spike report with corresponding caution.
 
 ## Implementation phases
 
+> Phases after 4 are superseded and extended by [ADR-002](ADR-002-ai-collaboration-and-timeline.md)
+> and [ROADMAP.md](ROADMAP.md). The table below is kept as originally accepted.
+
 | Phase | Work | Exit gate | Est. solo effort |
 |---|---|---|---|
 | **0** | CI on Windows/macOS; golden-file protocol tests; detector fixture tests; cert pinning; trusted-proxy CIDR for `X-Forwarded-For`; document the direct-connect consent model. Then the two spikes. | Green CI on both OSes; both spikes pass | 2–3 wk |
