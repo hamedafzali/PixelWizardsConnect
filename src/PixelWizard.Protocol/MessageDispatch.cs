@@ -45,8 +45,39 @@ namespace PixelWizard.Protocol
         Ignored
     }
 
+    /// <summary>
+    /// Which collaboration handler a message goes to, on either side. Kept apart from
+    /// <see cref="HostDispatchAction"/>/<see cref="ViewerDispatchAction"/> on purpose: those classify the
+    /// pre-Phase-5 types and stay Ignored for the new ones; collaboration is additionally gated on the
+    /// negotiated Hello Features bit, which a pure type classification cannot know.
+    /// </summary>
+    public enum CollaborationDispatchAction
+    {
+        None,
+        Annotation,
+        Freeze,
+        Bookmark
+    }
+
     public static class MessageDispatch
     {
+        public static CollaborationDispatchAction ClassifyCollaboration(MessageType type) => type switch
+        {
+            MessageType.AnnotationOp => CollaborationDispatchAction.Annotation,
+            MessageType.FreezeFrame => CollaborationDispatchAction.Freeze,
+            MessageType.BookmarkOp => CollaborationDispatchAction.Bookmark,
+            _ => CollaborationDispatchAction.None
+        };
+
+        /// <summary>The Hello feature bit a collaboration action requires.</summary>
+        public static PeerFeatures RequiredFeature(CollaborationDispatchAction action) => action switch
+        {
+            CollaborationDispatchAction.Annotation => PeerFeatures.Annotations,
+            CollaborationDispatchAction.Freeze => PeerFeatures.FreezeFrame,
+            CollaborationDispatchAction.Bookmark => PeerFeatures.Bookmarks,
+            _ => PeerFeatures.None
+        };
+
         public static ViewerDispatchAction ClassifyForViewer(MessageType type) => type switch
         {
             MessageType.FullScreen => ViewerDispatchAction.ApplyFullScreen,

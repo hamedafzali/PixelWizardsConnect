@@ -212,9 +212,9 @@ in this protocol (declared length must not exceed remaining buffer, and must not
 | `HelloAck` | 71 | Control | `HelloMessage` (see above) |
 | `HelloRejected` | 72 | Control | `HelloRejectedMessage` (see above) |
 | `StreamFrame` | 80 | **Media** | `StreamFrameMessage` (see below) |
-| `AnnotationOp` | 90 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** See "Collaboration and AI messages" |
-| `FreezeFrame` | 91 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
-| `BookmarkOp` | 100 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
+| `AnnotationOp` | 90 | Control | `AnnotationOpMessage` (implemented, Phase 5). See "Collaboration and AI messages" |
+| `FreezeFrame` | 91 | Control | `FreezeFrameMessage` (implemented, Phase 5) |
+| `BookmarkOp` | 100 | Control | `BookmarkOpMessage` (implemented, Phase 5) |
 | `TimelineMarker` | 101 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
 | `AiConsentRequest` | 110 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
 | `AiConsentDecision` | 111 | Control | **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** |
@@ -266,11 +266,12 @@ Nothing in Phase 1 produces a real second stream — the exit criterion is that 
 streams are *representable*, not that anything wires one up. That wiring is Phase 4's WebRTC
 track work.
 
-## Collaboration and AI messages (reserved, Phase 5/6)
+## Collaboration and AI messages (Phase 5 implemented; Phase 6 reserved)
 
-> **Reserved — Phase 5/6, not implemented; not yet in the `MessageType` enum.** Everything in this
-> section is a specification for future work. No build sends or parses these messages today, and
-> the values below are not yet defined in `MessageType.cs`. Design rationale is in
+> **Status.** `AnnotationOp` (90), `FreezeFrame` (91), `BookmarkOp` (100) and the Hello `Features` byte
+> are implemented (Phase 5). `TimelineMarker` (101) and the AI messages (110-113) remain **reserved,
+> not implemented, and not in the `MessageType` enum**. Test vectors for the implemented messages:
+> `tests/fixtures/collab/` (shared with the browser tests). Design rationale is in
 > [ADR-002](ADR-002-ai-collaboration-and-timeline.md).
 
 Values **90-119 are reserved** for collaboration and AI messages. All messages here:
@@ -300,7 +301,8 @@ Values **90-119 are reserved** for collaboration and AI messages. All messages h
 
 Bits 4-7 are reserved and must be sent as 0 and ignored on receipt.
 
-- A 4-byte Hello means `Features = 0`. This is safe today: `HelloMessage.Deserialize`
+- A 4-byte Hello means `Features = 0`, and a sender writes the fifth byte **only when it is non-zero**,
+  so a Hello without features is byte-identical to the 4-byte form. This is safe today: `HelloMessage.Deserialize`
   (`src/PixelWizard.Protocol/HelloMessages.cs`) reads exactly four bytes and ignores anything
   after them, so a peer that predates `Features` accepts a 5-byte Hello and reads the first four.
 - A peer sends a collaboration message only when the other peer advertised the matching bit.
@@ -325,11 +327,14 @@ the Hello `Role` byte (`PeerRole`: `1` = Full, `2` = ShareOnly); the values over
 meanings do not. A receiver checks it against the sender's actual session role and treats a
 mismatch as malformed.
 
+**Ids (16 bytes)** are opaque. The .NET implementation writes a `Guid` in RFC 4122 (big-endian) byte
+order, so the bytes read like the canonical hex string (`00112233-...` is `00 11 22 ...`).
+
 **Pose (80 bytes)**: 16 `float32` camera transform (4x4 matrix) followed by 4 `float32`
 intrinsics (fx, fy, cx, cy). Present only when the `hasPose` flag is set. Unused by the
 screen-space resolver.
 
-### AnnotationOp (90, reserved)
+### AnnotationOp (90)
 
 ```
 [1 op][16 id][1 authorRole][FrameRef 6]
@@ -358,6 +363,9 @@ Which fields each op carries:
 ephemeral whatever bit1 says; bit1 is ignored on other shapes in this revision. `colorIndex` indexes a fixed
 palette (not an RGB value). `widthPx` is the stroke width in pixels at the host's display scale.
 
+Receivers also reject a `colorIndex` of 6 or more (the palette has 6 colors, indexes 0-5), an unknown
+`shape`, a `RefKind` other than 1 or 2, an invalid UTF-8 text, and any bytes after the last field.
+
 Coordinates are normalized to 0..1 of the referenced frame; values outside 0..1 or NaN are
 malformed. Bounds:
 
@@ -366,7 +374,7 @@ malformed. Bounds:
   `textLen` is 0 for every shape except text.
 - The host must render text in one fixed style regardless of any field (see ADR-002 B3).
 
-### FreezeFrame (91, reserved)
+### FreezeFrame (91)
 
 ```
 [1 state][FrameRef 6][1 initiatorRole]
@@ -374,7 +382,7 @@ malformed. Bounds:
 
 `state`: `0` off, `1` on. For `state` 0 the `FrameRef` is zero-filled and ignored. Fixed 8 bytes.
 
-### BookmarkOp (100, reserved)
+### BookmarkOp (100)
 
 ```
 [1 op][16 id][FrameRef 6][1 authorRole][8 UtcTicks, little-endian int64]

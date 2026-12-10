@@ -46,6 +46,11 @@ namespace PixelWizard.Protocol
         // Protocol v2: capability negotiation, before Handshake
         Hello         = 70,
         HelloAck      = 71,
-        HelloRejected = 72
+        HelloRejected = 72,
+
+        // Phase 5: collaboration (Control plane, gated by the Hello Features byte; 101 and 110-113 stay reserved)
+        AnnotationOp = 90,
+        FreezeFrame  = 91,
+        BookmarkOp   = 100
     }
 }

@@ -43,6 +43,17 @@ namespace PixelWizard.Protocol
         H264 = 2
     }
 
+    /// <summary>Collaboration/AI capabilities, the optional fifth Hello byte. Bits 4-7 are reserved: sent as 0, ignored on receipt.</summary>
+    [Flags]
+    public enum PeerFeatures : byte
+    {
+        None = 0,
+        Annotations = 1,
+        FreezeFrame = 2,
+        Bookmarks = 4,
+        AiCopilot = 8
+    }
+
     /// <summary>
     /// Pre-handshake capability announcement, sent by the connecting viewer and answered by
     /// the host with HelloAck carrying the same shape. Fixed-width, 4 bytes -- unlike
@@ -57,6 +68,10 @@ namespace PixelWizard.Protocol
         public PeerRole Role { get; set; }
         public SupportedCodecs Codecs { get; set; }
         public byte MaxConcurrentStreams { get; set; }
+        /// <summary>Written as an optional fifth byte only when not None, so a Hello without features stays byte-identical to the 4-byte form.</summary>
+        public PeerFeatures Features { get; set; }
+
+        private const byte KnownFeatureBits = 0x0F;
 
         public byte[] Serialize()
         {
@@ -66,6 +81,8 @@ namespace PixelWizard.Protocol
             writer.Write((byte)Role);
             writer.Write((byte)Codecs);
             writer.Write(MaxConcurrentStreams);
+            byte features = (byte)((byte)Features & KnownFeatureBits);
+            if (features != 0) writer.Write(features);
             return ms.ToArray();
         }
 
@@ -73,14 +90,21 @@ namespace PixelWizard.Protocol
         {
             using var ms = new MemoryStream(buffer);
             using var reader = new BinaryReader(ms);
-            return new HelloMessage
+            var hello = new HelloMessage
             {
                 ProtocolVersion = reader.ReadByte(),
                 Role = (PeerRole)reader.ReadByte(),
                 Codecs = (SupportedCodecs)reader.ReadByte(),
                 MaxConcurrentStreams = reader.ReadByte()
             };
+            if (ms.Position < ms.Length)
+                hello.Features = (PeerFeatures)(reader.ReadByte() & KnownFeatureBits);
+            return hello;
         }
+
+        /// <summary>True when both peers advertise <paramref name="feature"/>.</summary>
+        public static bool BothSupport(HelloMessage local, HelloMessage? remote, PeerFeatures feature) =>
+            remote != null && (local.Features & remote.Features & feature) == feature;
     }
 
     public enum HelloRejectReason : byte

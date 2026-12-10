@@ -49,6 +49,10 @@
     <None Include="..\fixtures\ScreenChangeDetector\*.png"
           Link="Fixtures\ScreenChangeDetector\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- Collaboration wire vectors shared with the browser JS tests. -->
+    <None Include="..\fixtures\collab\*.hex"
+          Link="Fixtures\Collab\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
     <!-- Golden messages shared with the router's Go tests (SignalingGoldenTests). -->
     <None Include="..\..\router-server\testdata\signaling\*.json"
           Link="signaling\%(Filename)%(Extension)"
