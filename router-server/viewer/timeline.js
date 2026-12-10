@@ -8,6 +8,8 @@ export const Kind = Object.freeze({
   Annotation: 'annotation',
   Freeze: 'freeze',
   Bookmark: 'bookmark',
+  Marker: 'marker',
+  Ai: 'ai',
 });
 
 export const Severity = Object.freeze({ Info: 'info', Warning: 'warning', Error: 'error' });
