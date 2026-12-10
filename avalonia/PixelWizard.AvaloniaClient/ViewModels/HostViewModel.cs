@@ -73,6 +73,9 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     /// <summary>What the helper has drawn on this screen, and the host-local hide toggle. Attached on approval only; reset on disconnect and stop.</summary>
     public HostOverlayModel Overlay { get; } = new();
 
+    /// <summary>The host's AI step: the separate consent prompt, the "AI assistant is on" indicator and the summary notice. Off unless a viewer asks and this host's user allows it.</summary>
+    public HostAiViewModel Ai { get; } = new();
+
     public bool CanHost => _hostProvider.IsAvailable;
 
     // ── Host properties ───────────────────────────────────────────────────────
@@ -471,6 +474,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
             disconnectHandled = true;
             _sessionWatchdog?.Stop();
             Overlay.Reset();
+            Ai.Reset();
             HideViewingBadgeCallback?.Invoke();
             TrayTooltip = "Hosting — waiting for viewer";
             SaveSessionNotes();
@@ -509,6 +513,9 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         {
             _ = _ui.InvokeAsync(async () =>
             {
+                // Listen for an AI request now so one that follows approval at once is not missed. The session
+                // raises it only after approval; until the user allows it, nothing is requested or sent.
+                if (isCurrent()) Ai.Attach(new HostSessionAiAdapter(session));
                 bool allowed = await session.ResolveConsentAsync(ConsentCallback, "incoming viewer");
 
                 // The dialog can outlive this session. After Stop or a restart its answer
@@ -578,6 +585,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         _shell.Status  = "Host stopped";
         TrayTooltip    = "Idle";
         Overlay.Reset();
+        Ai.Reset();
         HideViewingBadgeCallback?.Invoke();
         _chat.Reset();
         SessionNotesVisible = false;

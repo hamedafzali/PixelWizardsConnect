@@ -52,6 +52,54 @@
                         Command="{Binding UnfreezeCommand}"
                         AutomationProperties.Name="Unfreeze the picture"/>
             </StackPanel>
+
+            <!-- AI assistant indicator (DESIGN-SYSTEM 6a, 7): present only while the host's AI consent is granted,
+                 with a running send count and a one-click Turn off. Absent entirely when AI is off. -->
+            <StackPanel Spacing="6" IsVisible="{Binding Ai.IsOn}"
+                        AutomationProperties.Name="AI assistant is on">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Ellipse Width="9" Height="9" Fill="#F59E0B" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Ai.StatusText}"
+                               FontSize="12" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Ai.ScopeText}" FontSize="11" Foreground="White"
+                           TextWrapping="Wrap" MaxWidth="280"/>
+                <TextBlock Text="{Binding Ai.SendCountText}" FontSize="11" Foreground="White"
+                           AutomationProperties.Name="{Binding Ai.SendCountText}"/>
+                <Button Classes="Secondary" Content="Turn off AI assistant"
+                        Height="24" FontSize="11" Padding="10,0" HorizontalAlignment="Left"
+                        Command="{Binding Ai.TurnOffCommand}"
+                        AutomationProperties.Name="Turn off the AI assistant"/>
+            </StackPanel>
+
+            <!-- A summary the helper chose to share: a notice first, the text only after the host presses Open. -->
+            <StackPanel Spacing="6" IsVisible="{Binding Ai.HasSummaryNotice}">
+                <TextBlock Text="{Binding Ai.SummaryNoticeText}" FontSize="11" Foreground="White"
+                           TextWrapping="Wrap" MaxWidth="280"
+                           AutomationProperties.Name="{Binding Ai.SummaryNoticeText}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="Secondary" Content="Open"
+                            Height="24" FontSize="11" Padding="10,0"
+                            Command="{Binding Ai.OpenSummaryCommand}"
+                            AutomationProperties.Name="Open the AI-generated summary"/>
+                    <Button Classes="Secondary" Content="Dismiss"
+                            Height="24" FontSize="11" Padding="10,0"
+                            Command="{Binding Ai.DismissSummaryCommand}"
+                            AutomationProperties.Name="Dismiss the AI-generated summary"/>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding Ai.IsSummaryOpen}"
+                        AutomationProperties.Name="{Binding Ai.SummaryAutomationName}">
+                <TextBlock Text="{Binding Ai.SummaryLabel}" FontSize="11" FontWeight="SemiBold" Foreground="#FCD34D"/>
+                <ScrollViewer MaxHeight="160" MaxWidth="300" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding Ai.SummaryText}" FontSize="12" Foreground="White" TextWrapping="Wrap"
+                               IsTabStop="True" Focusable="True"/>
+                </ScrollViewer>
+                <Button Classes="Secondary" Content="Dismiss"
+                        Height="24" FontSize="11" Padding="10,0" HorizontalAlignment="Left"
+                        Command="{Binding Ai.DismissSummaryCommand}"
+                        AutomationProperties.Name="Close the AI-generated summary"/>
+            </StackPanel>
         </StackPanel>
     </Border>
 </Window>

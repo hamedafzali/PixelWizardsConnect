@@ -26,6 +26,7 @@ public class App : Application
     private MainWindow?         _mainWindow;
     private MainViewModel?      _vm;
     private ConsentDialog?      _consentDialog;
+    private AiConsentDialog?    _aiConsentDialog;
     private HostOverlayController? _overlay;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -65,6 +66,22 @@ public class App : Application
                 return await tcs.Task;
             };
 
+            // ── Host AI consent step (separate from the screen-share dialog above) ──
+            // Shown only when the session raises AiConsentRequested, which happens after screen-share approval.
+            _vm.Host.Ai.ShowDialog = dialogVm =>
+            {
+                var tcs    = new TaskCompletionSource();
+                var dialog = new AiConsentDialog { DataContext = dialogVm };
+                _aiConsentDialog = dialog;
+                dialog.Closed += (_, _) =>
+                {
+                    if (_aiConsentDialog == dialog) _aiConsentDialog = null;
+                    tcs.TrySetResult();
+                };
+                dialog.Show();
+                return tcs.Task;
+            };
+
             // ── Pin-mismatch dialog (T12) ─────────────────────────────────────
             _vm.Viewer.PinMismatchCallback = async (key, expected, actual) =>
             {
@@ -96,10 +113,10 @@ public class App : Application
             };
 
             // ── Host annotation overlay (ADR-002 B3) ─────────────────────────
-            _vm.Host.Overlay.IsConsentOpen = () => _consentDialog != null;
+            _vm.Host.Overlay.IsConsentOpen = () => _consentDialog != null || _aiConsentDialog != null;
             _overlay = new HostOverlayController(_vm.Host.Overlay, new OverlayWindowNative(), CapturedScreens);
             // The overlay is topmost too, so the badge and any dialog re-assert their order above it.
-            _overlay.OverlayShown += () => { Reassert(_badgeWindow); Reassert(_consentDialog); };
+            _overlay.OverlayShown += () => { Reassert(_badgeWindow); Reassert(_consentDialog); Reassert(_aiConsentDialog); };
 
             // ── Feature 8: Viewing badge callbacks ────────────────────────────
             _vm.Host.ShowViewingBadgeCallback = () =>
