@@ -84,6 +84,12 @@ namespace PixelWizard.Transport.WebRtc
         /// <summary>Test hook: the live inner transport (null between links).</summary>
         internal WebRtcTransport? Inner => _inner;
 
+        /// <summary>Test hook: behave as if a first link had connected over <paramref name="signaling"/> (already joined).</summary>
+        internal void MarkConnectedForTest(SignalingClient signaling) { _signaling = signaling; _everConnected = true; }
+
+        /// <summary>Test hook: the link is lost now; recovery starts as it would after an ICE failure.</summary>
+        internal void LoseLinkForTest(string reason = "test") => StartRecovery(reason);
+
         /// <summary>Establishes the first link over <paramref name="signaling"/> (already registered/joined). Not recovered if it fails.</summary>
         public async Task EstablishAsync(SignalingClient signaling, TurnInfo? turn, bool forceRelay = false, CancellationToken ct = default)
         {

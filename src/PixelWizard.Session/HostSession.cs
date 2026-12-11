@@ -339,6 +339,7 @@ public sealed partial class HostSession : IDisposable
 
     private void OnTransportMessageReceived(NetworkMessage msg)
     {
+        if (IsRecovering) return; // P7.2: a lost link delivers nothing; a stray message must not reach input or the Hello gate
         if (!_helloComplete)
         {
             HandleHello(msg);

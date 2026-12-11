@@ -239,6 +239,7 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
     // means either replying on the wire or raising an event for MainViewModel to act on.
     private void OnTransportMessageReceived(NetworkMessage msg)
     {
+        if (IsRecovering) return; // P7.2: a lost link delivers nothing; a stray message must not reach input or the Hello gate
         // Unconditional, before classification: any reply at all proves the host is
         // Hello-aware, regardless of what it turns out to be.
         _awaitingHelloResponse = false;
