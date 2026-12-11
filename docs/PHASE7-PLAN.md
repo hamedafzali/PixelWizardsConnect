@@ -28,8 +28,12 @@ fresh host approval through `ConsentGate`.
 
 Mid-session recovery (network change) is allowed only under all of these:
 
-1. **Same session, same peer.** Recovery is an ICE restart on the same peer connection: the same
-   DTLS association and the same verified session identity. Anything else is a new session.
+1. **Same room, same peer, fresh approval.** SIPSorcery 10.0.16 has no real ICE restart
+   (`restartIce()` keeps the ICE credentials and does not re-run checks), so recovery re-pairs
+   through the router's rejoin token and builds a **new** peer connection. That is a new transport,
+   so the host must approve again through `ConsentGate` before any media or input; approval is
+   never remembered or carried over. The consent dialog may say the helper reconnected after a
+   network change; the Allow flow is unchanged.
 2. **Nothing flows while the link is down.** Media capture and encoding pause, input from the viewer
    is not accepted, and no collaboration or AI messages are sent until the link is back.
 3. **Bounded.** The recovery window is at most 30 s. When it expires the session ends; reconnecting
