@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PixelWizard.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
     <ProjectReference Include="..\PixelWizard.Core\PixelWizard.Core.csproj" />
     <ProjectReference Include="..\PixelWizard.Media\PixelWizard.Media.csproj" />
