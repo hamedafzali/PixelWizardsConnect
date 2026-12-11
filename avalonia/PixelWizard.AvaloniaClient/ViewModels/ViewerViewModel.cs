@@ -462,6 +462,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         _keysDown.Clear();
         Ai.Attach(new ViewerSessionAiAdapter(session));
         Timeline.Attach(session.Timeline);
+        TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
         IsFrozen = false;
         session.FreezeChanged += f => _ui.Post(() => { if (_session == session) IsFrozen = f.IsFrozen; });
         // A failure to connect (refused, unreachable, TLS handshake timeout, certificate) is

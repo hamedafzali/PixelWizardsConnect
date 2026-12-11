@@ -162,6 +162,9 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
 
     // ── Internal state ────────────────────────────────────────────────────────
 
+    /// <summary>The saved-history switch and clear button (shown on the start screen).</summary>
+    public HistorySettingsViewModel History { get; }
+
     public Func<string, Task>?       ClipboardCallback   { get; set; }
     public Func<Task<string?>>?      GetClipboardCallback { get; set; }
 
@@ -195,6 +198,7 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
             if (e.PropertyName == nameof(HostViewModel.IsHostRunning)) { UpdateWindowTitle(); RaiseRoleChanged(); }
         };
         DismissOnboardingCommand  = ReactiveCommand.Create(DismissOnboarding);
+        History = new HistorySettingsViewModel(_settings);
 
         ShowOnboarding = !_settings.OnboardingSeen;
     }

@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             x:Class="PixelWizard.AvaloniaClient.Views.HistorySettingsView"
+             x:DataType="vm:HistorySettingsViewModel"
+             AutomationProperties.Name="Session history settings">
+
+    <!-- One plain privacy setting. Off by default. Clearing always asks first. -->
+    <Border Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}"
+            BorderThickness="1" CornerRadius="10" Padding="16">
+        <StackPanel Spacing="10">
+            <TextBlock Text="Session history" FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold"
+                       Foreground="{StaticResource Brush.Text.Primary}"/>
+            <CheckBox x:Name="PersistToggle" IsChecked="{Binding PersistTimeline, Mode=TwoWay}"
+                      Content="Save session history on this computer"
+                      MinHeight="44" FontSize="{StaticResource FontSize.Md}"
+                      AutomationProperties.Name="Save session history on this computer"/>
+            <TextBlock Text="{Binding StatusText}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap"
+                       Foreground="{StaticResource Brush.Text.Muted}"/>
+
+            <Button x:Name="ClearButton" Classes="Secondary Calm" Content="Clear timeline history"
+                    Command="{Binding ClearCommand}" IsVisible="{Binding ShowClearButton}"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.Name="Clear saved timeline history"/>
+
+            <!-- Confirm step: says exactly what will be deleted; Cancel is first and the default. -->
+            <StackPanel x:Name="ConfirmPanel" IsVisible="{Binding ConfirmingClear}" Spacing="8">
+                <TextBlock Text="{Binding ConfirmText}" FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" Foreground="{StaticResource Brush.Text.Primary}"/>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="CancelClearButton" Classes="Primary Calm" Content="Keep it"
+                            Command="{Binding CancelCommand}" IsDefault="True"
+                            AutomationProperties.Name="Keep saved history"/>
+                    <Button x:Name="ConfirmClearButton" Classes="Danger Calm" Content="Yes, delete it"
+                            Command="{Binding ConfirmCommand}"
+                            AutomationProperties.Name="Delete saved history"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock x:Name="ResultLine" Text="{Binding ResultText}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap"
+                       IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Foreground="{StaticResource Brush.Text.Primary}"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+    </Border>
+</UserControl>

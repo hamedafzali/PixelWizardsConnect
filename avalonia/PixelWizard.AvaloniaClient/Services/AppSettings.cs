@@ -19,6 +19,17 @@ public sealed class AppSettings
     public string AiEndpoint { get; set; } = "";
     public string AiModel    { get; set; } = "";
 
+    /// <summary>
+    /// Save each session's event history on this computer (redacted, local only). Off until the person turns it on
+    /// (ADR-002; PHASE7-PLAN P7.4). Turning it off stops new files but never deletes old ones: that is a separate,
+    /// confirmed action.
+    /// </summary>
+    public bool PersistTimeline { get; set; }
+
+    /// <summary>Where saved history lives: the app data folder plus "timeline" (beside the settings file).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string TimelineDirectory => Path.Combine(Path.GetDirectoryName(_filePath) ?? Dir, "timeline");
+
     internal static readonly string Dir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "PixelWizardConnect");

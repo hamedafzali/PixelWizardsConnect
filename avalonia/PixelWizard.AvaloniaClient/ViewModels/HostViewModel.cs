@@ -484,6 +484,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     // waitForNextViewer re-arms the host after the session ends while the host is still running.
     private void WireHostSession(HostSession session, Func<bool> isCurrent, Func<bool, Task> waitForNextViewer)
     {
+        TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
         session.Connected += () => _ui.Post(() =>
         {
             HostStatus    = "Viewer connecting — authenticating…";

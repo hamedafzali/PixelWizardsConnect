@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             xmlns:views="using:PixelWizard.AvaloniaClient.Views"
              x:Class="PixelWizard.AvaloniaClient.Views.ModeSelectionView"
              x:DataType="vm:MainViewModel">
     <StackPanel VerticalAlignment="Center" Margin="40,0">
@@ -84,6 +85,8 @@
                            VerticalAlignment="Center" Margin="{StaticResource Space.Left.12}"/>
             </Grid>
         </Button>
+
+        <views:HistorySettingsView Margin="0,24,0,0" DataContext="{Binding History}"/>
 
     </StackPanel>
 </UserControl>
