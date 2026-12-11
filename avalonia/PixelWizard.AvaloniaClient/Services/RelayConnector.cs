@@ -57,9 +57,10 @@ public sealed class WebRtcRelayConnector : IRelayConnector
     {
         var signaling = new SignalingClient(routerHost, routerPort);
         var joined = await signaling.JoinAsync(code, ct).ConfigureAwait(false);
-        var transport = new WebRtcTransport { EnableVideoTrack = FfmpegBootstrap.CanDecode };
-        return new RelayLink(transport,
-            c => transport.EstablishAsync(signaling, joined.Turn, WebRtcRole.Viewer, ct: c), signaling);
+        var transport = new RecoverableWebRtcTransport(
+            () => new WebRtcTransport { EnableVideoTrack = FfmpegBootstrap.CanDecode },
+            () => new SignalingClient(routerHost, routerPort), WebRtcRole.Viewer);
+        return new RelayLink(transport, c => transport.EstablishAsync(signaling, joined.Turn, ct: c), signaling);
     }
 
     internal sealed class HostRegistration : IRelayHostRegistration
@@ -100,9 +101,10 @@ public sealed class WebRtcRelayConnector : IRelayConnector
                 }
             }
             var signaling = _signaling;
-            var transport = new WebRtcTransport { EnableVideoTrack = FfmpegBootstrap.CanEncode };
-            return new RelayLink(transport,
-                c => transport.EstablishAsync(signaling, peer.Turn, WebRtcRole.Host, ct: c), signaling);
+            var transport = new RecoverableWebRtcTransport(
+                () => new WebRtcTransport { EnableVideoTrack = FfmpegBootstrap.CanEncode },
+                () => new SignalingClient(_host, _port), WebRtcRole.Host);
+            return new RelayLink(transport, c => transport.EstablishAsync(signaling, peer.Turn, ct: c), signaling);
         }
 
         // A closed or broken socket. A router error (SignalingErrorException) or a malformed frame is not a drop.

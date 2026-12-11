@@ -120,6 +120,20 @@ namespace PixelWizard.Signaling
         }
 
         /// <summary>
+        /// After <see cref="RejoinAsync"/> reported the other side absent: waits for its <see cref="PeerRejoinedMessage"/>.
+        /// Throws when the peer leaves or the socket ends first. Must be called before anything else reads the stream.
+        /// </summary>
+        public async Task WaitForPeerRejoinedAsync(CancellationToken ct = default)
+        {
+            await foreach (var msg in ReadMessagesAsync(ct).ConfigureAwait(false))
+            {
+                if (msg is PeerRejoinedMessage) return;
+                if (msg is PeerLeftMessage || msg is ByeMessage) throw new InvalidOperationException("The peer left.");
+            }
+            throw new InvalidOperationException("The signaling socket closed before the peer rejoined.");
+        }
+
+        /// <summary>
         /// Relayed messages in arrival order, each yielded as soon as it is read. Ends after
         /// <see cref="PeerLeftMessage"/> (yielded last) or when the socket closes. A router
         /// <c>error</c> or a broken socket surfaces as an exception.

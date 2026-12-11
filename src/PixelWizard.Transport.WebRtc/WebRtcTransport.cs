@@ -77,6 +77,26 @@ namespace PixelWizard.Transport.WebRtc
         private int _down;
         private string? _selectedPair;
 
+        // ── P7.2 recovery hooks (used by RecoverableWebRtcTransport; kept together, apart from the ladder/telemetry code) ──
+
+        /// <summary>
+        /// True (default): this transport closes the signaling client when it goes down. False: the owner (the recovery
+        /// wrapper) keeps the socket so it can rejoin with its token; this transport then never closes or byes it.
+        /// </summary>
+        public bool OwnsSignaling { get; set; } = true;
+
+        /// <summary>The signaling client passed to <see cref="EstablishAsync"/>, for a caller that set <see cref="OwnsSignaling"/> to false.</summary>
+        public SignalingClient? Signaling => _signaling;
+
+        /// <summary>True when the transport went down because the peer said bye or left (an intentional end, not a lost link).</summary>
+        public bool EndedByPeer { get; private set; }
+
+        /// <summary>The router said the other side rejoined on a new socket while this transport still looked up: the peer has started recovering.</summary>
+        public event Action? PeerRejoined;
+
+        /// <summary>Takes this transport down without closing the signaling socket (when <see cref="OwnsSignaling"/> is false).</summary>
+        public void Abandon() => Teardown(sendBye: false);
+
         /// <summary>True when the SCTP sender tuning (see <see cref="SctpTuning"/>) was applied after the channel opened.</summary>
         internal bool SctpTuned { get; private set; }
 
@@ -539,8 +559,12 @@ namespace PixelWizard.Transport.WebRtc
                                 candidate = c.Candidate, sdpMid = c.SdpMid, sdpMLineIndex = (ushort)(c.SdpMLineIndex ?? 0),
                             });
                             break;
+                        case PeerRejoinedMessage when _open:
+                            try { PeerRejoined?.Invoke(); } catch { }
+                            break;
                         case ByeMessage:
                         case PeerLeftMessage:
+                            EndedByPeer = true;
                             Fail(new IOException("The peer left."), raiseError: false);
                             return;
                     }
@@ -665,7 +689,7 @@ namespace PixelWizard.Transport.WebRtc
             try { _lifetime.Cancel(); } catch (ObjectDisposedException) { }
             try { _pc?.close(); } catch { }
             try { Disconnected?.Invoke(); } catch { }
-            if (signaling != null)
+            if (signaling != null && OwnsSignaling)
             {
                 // Bounded and off the caller's thread: the close handshake can take seconds.
                 _ = Task.Run(async () =>
