@@ -469,6 +469,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
         IsFrozen = false;
         session.FreezeChanged += f => _ui.Post(() => { if (_session == session) IsFrozen = f.IsFrozen; });
+        // Display-only link quality from the session (P7.1); never used for a safety decision.
+        Quality.Apply(session.LinkQuality);
+        session.LinkQualityChanged += q => _ui.Post(() => { if (_session == session) Quality.Apply(q); });
         // A failure to connect (refused, unreachable, TLS handshake timeout, certificate) is
         // raised on Error just before the transport disconnects, while the session is not yet
         // connected -- so the Error handler below would drop it and the user would only see
@@ -800,11 +803,6 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
                 FpsText       = $"FPS: {fps}";
                 LatencyText   = $"Latency: {latText}";
                 BandwidthText = $"↓ {bytes / 1024.0:0} KB/s";
-                // HOOKUP(link-quality): this derives the indicator from what the viewer knows today (how it
-                // connected, whether H.264 is decoding, last ping, frame timeout). When ViewerSession raises the
-                // Lead's LinkQualitySnapshot event, call Quality.Apply(snapshot) from that handler (via _ui.Post)
-                // and delete this line. Nothing else needs to change.
-                if (IsConnected) Quality.ApplyViewerState(_connectedViaRouter, _receiver != null, !ShowNoFramesBanner, lat >= 0 ? lat : -1);
             });
         };
         _metricsTimer.Start();
