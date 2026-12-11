@@ -33,7 +33,7 @@ namespace PixelWizard.Transport.WebRtc
     /// Ownership: the transport takes over the SignalingClient (it keeps reading it for late candidates,
     /// bye and peer-left) and disposes it when the transport goes down, also when EstablishAsync fails.
     /// </summary>
-    public sealed class WebRtcTransport : ISessionTransport, IVideoTrackTransport
+    public sealed class WebRtcTransport : ISessionTransport, IVideoTrackTransport, ILinkTelemetry
     {
         public const string ControlChannelLabel = "control";
         public const string MediaChannelLabel = "media-jpeg";
@@ -100,6 +100,8 @@ namespace PixelWizard.Transport.WebRtc
             public RTCDataChannel? Dc;
             public volatile bool Open;
             public long MaxBuffered, BytesSent, BytesReceived;
+            /// <summary>Set when a send had to wait on the high-water mark; cleared by TakeMeasurement.</summary>
+            public int Backpressured;
             public Lane(string label, int highWater) { Label = label; HighWater = highWater; }
         }
 
@@ -177,12 +179,54 @@ namespace PixelWizard.Transport.WebRtc
             };
             pc.OnReceiveReport += (_, media, report) =>
             {
-                if (media != SDPMediaTypesEnum.video || report.Feedback == null) return;
+                if (media != SDPMediaTypesEnum.video) return;
+                RecordReceiverReport(report);
+                if (report.Feedback == null) return;
                 var h = report.Feedback.Header;
                 if (h.PacketType == RTCPReportTypesEnum.PSFB
                     && (h.PayloadFeedbackMessageType == PSFBFeedbackTypesEnum.PLI || h.PayloadFeedbackMessageType == PSFBFeedbackTypesEnum.FIR))
                     try { KeyframeRequested?.Invoke(); } catch (Exception ex) { HandlerError?.Invoke(ex); }
             };
+        }
+
+        // ---- Link telemetry (P7.1): RTCP receiver reports for RTT and loss, the media send queue for backpressure ----
+
+        /// <summary>A receiver report older than this no longer describes the link (reports come every few seconds).</summary>
+        internal static readonly TimeSpan ReportFreshness = TimeSpan.FromSeconds(10);
+        private readonly object _telemetryGate = new();
+        private double? _rttMs, _lossFraction;
+        private long _reportAt;
+
+        public string TransportName => "webrtc";
+
+        /// <summary>Records one decoded reception report (loss byte, LSR, DLSR) as received at <paramref name="utcNow"/>.</summary>
+        internal void RecordReport(byte fractionLost, uint lastSr, uint delaySinceLastSr, DateTime utcNow)
+        {
+            double? rtt = RtcpRtt.Compute(RtcpRtt.ToCompactNtp(utcNow), lastSr, delaySinceLastSr);
+            lock (_telemetryGate)
+            {
+                _lossFraction = fractionLost / 256.0;
+                if (rtt != null) _rttMs = rtt;
+                _reportAt = Environment.TickCount64;
+            }
+        }
+
+        private void RecordReceiverReport(RTCPCompoundPacket report)
+        {
+            var samples = report.ReceiverReport?.ReceptionReports;
+            if (samples == null || samples.Count == 0) return;
+            var s = samples[0]; // we send one video stream, so one SSRC is reported on
+            RecordReport(s.FractionLost, s.LastSenderReportTimestamp, s.DelaySinceLastSenderReport, DateTime.UtcNow);
+        }
+
+        public LinkMeasurement TakeMeasurement()
+        {
+            bool backpressured = Interlocked.Exchange(ref _media.Backpressured, 0) != 0;
+            lock (_telemetryGate)
+            {
+                bool fresh = _reportAt != 0 && Environment.TickCount64 - _reportAt <= (long)ReportFreshness.TotalMilliseconds;
+                return new LinkMeasurement(fresh ? _rttMs : null, fresh ? _lossFraction : null, backpressured);
+            }
         }
 
         public bool IsConnected => _open && Volatile.Read(ref _down) == 0;
@@ -335,6 +379,7 @@ namespace PixelWizard.Transport.WebRtc
                     // Backpressure: never let this channel's send queue grow past its high-water mark plus one chunk.
                     while (dc.bufferedAmount > (ulong)lane.HighWater)
                     {
+                        Volatile.Write(ref lane.Backpressured, 1);
                         if (!IsConnected) return;
                         await Task.Delay(BackpressurePollMs, _lifetime.Token).ConfigureAwait(false);
                     }
