@@ -449,7 +449,7 @@ public class SignalingClientTests
         await using var router = new FakeRouter(async (s, _) =>
         {
             await s.ReceiveAsync();
-            await s.SendAsync($"{{\"v\":1,\"type\":\"rejoined\",\"rejoinToken\":\"next\",{Turn}}}");
+            await s.SendAsync($"{{\"v\":1,\"type\":\"rejoined\",\"rejoinToken\":\"next\",\"peerPresent\":false,{Turn}}}");
             await s.SendAsync("{\"v\":1,\"type\":\"peer-dropped\"}");
             await s.SendAsync("{\"v\":1,\"type\":\"peer-rejoined\"}");
             await s.SendAsync("{\"v\":1,\"type\":\"offer\",\"sdp\":\"restart\"}");
@@ -460,6 +460,7 @@ public class SignalingClientTests
         var re = await Bounded(client.RejoinAsync("old"));
         Assert.Equal("next", re.RejoinToken);
         Assert.Equal("next", client.RejoinToken);
+        Assert.False(re.PeerPresent);
         Assert.NotNull(re.Turn);
         Assert.Equal("{\"v\":1,\"type\":\"rejoin\",\"rejoinToken\":\"old\"}", (await router.NextReceivedAsync()).ToJsonString());
         var got = await Drain(client);
@@ -467,6 +468,15 @@ public class SignalingClientTests
         {
             new PeerDroppedMessage(), new PeerRejoinedMessage(), new OfferMessage("restart"), new PeerLeftMessage(),
         }, got);
+    }
+
+    [Fact]
+    public void Rejoined_PeerPresent_RoundTripsAndDefaultsToTrueWhenAbsent()
+    {
+        var f = (RejoinedMessage)SignalingJson.Parse(SignalingJson.Serialize(new RejoinedMessage("t", null, false)))!;
+        Assert.False(f.PeerPresent);
+        var t = (RejoinedMessage)SignalingJson.Parse("{\"v\":1,\"type\":\"rejoined\",\"rejoinToken\":\"t\"}")!;
+        Assert.True(t.PeerPresent);
     }
 
     [Fact]

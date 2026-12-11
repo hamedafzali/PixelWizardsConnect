@@ -159,7 +159,7 @@ error. A peer that ends the session on purpose therefore closes the socket prope
 | `type` | Direction | Fields | Notes |
 |---|---|---|---|
 | `rejoin` | peer → router | `rejoinToken` | First message on a new socket, instead of `register`/`resume`/`join`. |
-| `rejoined` | router → peer | `rejoinToken`, `turn` (optional) | The socket now holds this side of the same room. `rejoinToken` is the **new** token; the old one is spent. `turn` is a fresh credential pair. |
+| `rejoined` | router → peer | `rejoinToken`, `peerPresent`, `turn` (optional) | The socket now holds this side of the same room. `rejoinToken` is the **new** token; the old one is spent. `peerPresent` is `true` when the other side is attached right now (no `peer-rejoined` will follow) and `false` when it is still between sockets (wait for `peer-rejoined`). `turn` is a fresh credential pair. |
 | `peer-dropped` | router → peer | none | The other side's socket dropped; the room is waiting for it. The socket stays open. |
 | `peer-rejoined` | router → peer | none | The other side is back on a new socket. |
 
@@ -170,8 +170,10 @@ error. A peer that ends the session on purpose therefore closes the socket prope
 - A `rejoin` within the window reattaches the new socket to the **same room and side**. It never
   creates a room, never returns a code and never pairs anyone else. If the old socket of that side
   is still open but half-dead, the new one replaces it.
-- After `rejoined`, the host (the offerer) sends a new `offer` (ICE restart) once it has both
-  `peer-rejoined`/`rejoined`, and the viewer answers; candidates trickle as before. Relayed
+- The peers do **not** restart ICE (the stack cannot rotate ICE credentials). After `rejoined`,
+  and `peer-rejoined` when `peerPresent` was `false`, each peer builds a **new** peer connection
+  and runs the usual offer/answer over the rejoined socket (the host offers). A new peer
+  connection is a new transport: the host must approve it again. Candidates trickle as before. Relayed
   messages sent while the other side is between sockets are dropped, not queued.
 - When the window runs out the room is deleted, the remaining peer gets `peer-left`, the socket
   closes, and the code is `code-unknown`. Reconnecting after that needs a new code and a new

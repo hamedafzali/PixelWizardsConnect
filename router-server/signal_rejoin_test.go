@@ -64,6 +64,10 @@ func TestSignalRejoin_ViewerRejoinsWithinWindow(t *testing.T) {
 	if len(next) != 64 || next == viewerTok {
 		t.Fatalf("rejoined should carry a fresh token, got %q", next)
 	}
+	// The host never dropped, so it is attached: nothing more to wait for.
+	if pp, ok := r["peerPresent"].(bool); !ok || !pp {
+		t.Fatalf("peerPresent should be true, got %v", r["peerPresent"])
+	}
 	host.recvType(t, "peer-rejoined")
 
 	// The ICE restart signalling flows over the new socket, both ways, unaltered.
@@ -76,6 +80,24 @@ func TestSignalRejoin_ViewerRejoinsWithinWindow(t *testing.T) {
 	v2.send(t, answer)
 	if got, _ := host.recvRawE(); string(got) != answer {
 		t.Fatalf("host should get the answer unaltered, got %q", got)
+	}
+}
+
+func TestSignalRejoin_PeerPresentFalseWhenBothDropped(t *testing.T) {
+	url := startSignalServer(t)
+	host, viewer, code, hostTok, _ := pairWithTokens(t, url)
+
+	viewer.c.CloseNow()
+	host.recvType(t, "peer-dropped")
+	waitFor(t, "viewer drop", func() bool { return sideGone(code, "viewer") })
+	host.c.CloseNow()
+	waitFor(t, "host drop", func() bool { return sideGone(code, "host") })
+
+	h2 := dialSignal(t, url)
+	h2.send(t, rejoinMsg(hostTok))
+	r := h2.recvType(t, "rejoined")
+	if pp, ok := r["peerPresent"].(bool); !ok || pp {
+		t.Fatalf("peerPresent must be an explicit false, got %v", r["peerPresent"])
 	}
 }
 

@@ -31,7 +31,7 @@ namespace PixelWizard.Signaling
     // Mid-session recovery (P7.2, docs/SIGNALING.md "Reconnecting mid-session")
     public sealed record RejoinMessage(string RejoinToken) : SignalingMessage { public override string Type => "rejoin"; }
     /// <summary>The new socket holds this side of the same room. <c>RejoinToken</c> replaces the spent one.</summary>
-    public sealed record RejoinedMessage(string RejoinToken, TurnInfo? Turn) : SignalingMessage { public override string Type => "rejoined"; }
+    public sealed record RejoinedMessage(string RejoinToken, TurnInfo? Turn, bool PeerPresent = true) : SignalingMessage { public override string Type => "rejoined"; }
     /// <summary>The other side's socket dropped; the room waits for it for a bounded window.</summary>
     public sealed record PeerDroppedMessage : SignalingMessage { public override string Type => "peer-dropped"; }
     /// <summary>The other side is back on a new socket.</summary>
@@ -79,6 +79,7 @@ namespace PixelWizard.Signaling
                 case RejoinMessage m: o["rejoinToken"] = m.RejoinToken; break;
                 case RejoinedMessage m:
                     o["rejoinToken"] = m.RejoinToken;
+                    o["peerPresent"] = m.PeerPresent;
                     if (m.Turn != null) o["turn"] = TurnToJson(m.Turn);
                     break;
                 case ErrorMessage m: o["code"] = m.Code; o["message"] = m.Message; break;
@@ -125,7 +126,8 @@ namespace PixelWizard.Signaling
                 case "joined": return new JoinedMessage(Turn(root), OptStr(root, "rejoinToken"));
                 case "peer-joined": return new PeerJoinedMessage(Turn(root), OptStr(root, "rejoinToken"));
                 case "rejoin": return new RejoinMessage(Str(root, "rejoinToken"));
-                case "rejoined": return new RejoinedMessage(Str(root, "rejoinToken"), Turn(root));
+                case "rejoined": return new RejoinedMessage(Str(root, "rejoinToken"), Turn(root),
+                    !root.TryGetProperty("peerPresent", out var pp) || pp.ValueKind != JsonValueKind.False);
                 case "peer-dropped": return new PeerDroppedMessage();
                 case "peer-rejoined": return new PeerRejoinedMessage();
                 case "peer-left": return new PeerLeftMessage();

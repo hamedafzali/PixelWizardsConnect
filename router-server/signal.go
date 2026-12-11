@@ -150,6 +150,9 @@ type signalOut struct {
 	RejoinToken string      `json:"rejoinToken,omitempty"`
 	Turn        *signalTurn `json:"turn,omitempty"`
 	Message     string      `json:"message,omitempty"`
+	// PeerPresent is set only on "rejoined": true when the other side's socket is attached, so
+	// no "peer-rejoined" will follow. A pointer so an explicit false is still emitted.
+	PeerPresent *bool `json:"peerPresent,omitempty"`
 }
 
 // issueTurn returns the credentials for one peer at pairing time, or nil when the router has
@@ -748,7 +751,8 @@ func (p *signalPeer) rejoin(token string) bool {
 	}
 	p.role = side
 	close(p.established)
-	if !p.send(signalOut{V: 1, Type: "rejoined", RejoinToken: newToken, Turn: issueTurn()}) {
+	peerPresent := other != nil
+	if !p.send(signalOut{V: 1, Type: "rejoined", RejoinToken: newToken, Turn: issueTurn(), PeerPresent: &peerPresent}) {
 		return false
 	}
 	if other != nil {
