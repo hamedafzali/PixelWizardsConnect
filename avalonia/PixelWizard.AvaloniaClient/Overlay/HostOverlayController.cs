@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Threading;
+using PixelWizard.AvaloniaClient.Platform;
 using PixelWizard.Core.Collaboration;
 
 namespace PixelWizard.AvaloniaClient.Overlay;
@@ -66,6 +67,8 @@ public sealed class HostOverlayController : IDisposable
                 // Before the first show, never after: click-through and capture exclusion must already be in place.
                 if (!_guard.PrepareBeforeShow(win.NativeHandle)) { win.Close(); _refused.Add(bounds); continue; }
                 _windows[bounds] = win;
+                // macOS ScreenCaptureKit leaves the overlay out of the video by window number (registered on open).
+                CaptureExclusionBinder.Bind(win, warn: _model.LogWarning);
                 win.Update(frames[i]);
                 win.Show();
                 win.Update(frames[i]); // again: the render scaling is only known once the window exists on a screen

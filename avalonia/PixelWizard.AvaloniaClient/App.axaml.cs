@@ -159,6 +159,8 @@ public class App : Application
                 }
                 badge.SizeChanged += (_, _) => Anchor();
 
+                // macOS: keep the badge out of the captured video too (registered by window number once open).
+                CaptureExclusionBinder.Bind(_badgeWindow, warn: _vm.Host.Overlay.LogWarning);
                 _badgeWindow.Show();
                 PublishBadgeBounds();
                 _badgeWindow.PositionChanged += (_, _) => PublishBadgeBounds();
