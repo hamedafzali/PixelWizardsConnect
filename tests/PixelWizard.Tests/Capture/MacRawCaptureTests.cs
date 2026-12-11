@@ -65,22 +65,29 @@ public class MacRawCaptureTests
     }
 
     [SkippableFact]
-    public void ScreenCaptureKit_IsUsedOnMacOS14Plus_AndSurvivesAnUnresolvableExclusion()
+    public void ScreenCaptureKit_IsUsedOnMacOS14Plus_AndWithholdsFramesWhileAnExclusionIsUnresolved()
     {
         RequireCapturableDisplay();
         Skip.IfNot(OperatingSystem.IsMacOSVersionAtLeast(14), "ScreenCaptureKit screenshots need macOS 14+.");
         var exclusions = new CaptureExclusionRegistry();
-        exclusions.Register(new object(), 2_000_000_000); // no such window: must be logged and ignored, not fatal
+        var bogus = new object();
+        exclusions.Register(bogus, 2_000_000_000); // no such window: fail closed
         var log = new List<string>();
         using var cap = new MacScreenCapture(null, 0, exclusions, log.Add);
         Skip.If(cap.Resolution.Width <= 1, "No display attached.");
 
         Assert.True(cap.OverlayExclusionActive, cap.OverlayExclusionStatus);
+        using (var withheld = ((IRawScreenCapture)cap).CaptureRaw())
+        {
+            Skip.If(log.Exists(m => m.Contains("listed 0 display")),
+                "ScreenCaptureKit lists no displays: this process has no real Screen Recording permission.");
+            Assert.Null(withheld);
+            Assert.Contains(log, m => m.Contains("withholding frames"));
+        }
+
+        exclusions.Unregister(bogus);
         using var frame = ((IRawScreenCapture)cap).CaptureRaw();
-        Skip.If(frame == null && log.Exists(m => m.Contains("listed 0 display")),
-            "ScreenCaptureKit lists no displays: this process has no real Screen Recording permission.");
         Assert.NotNull(frame);
         Assert.Equal(cap.Resolution.Width & ~1, frame!.Width);
-        Assert.Contains(log, m => m.Contains("could not resolve"));
     }
 }

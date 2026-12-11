@@ -67,6 +67,16 @@ public unsafe class CaptureBackendTests
         Assert.Equal(new long[] { 20, -4, 0, 1L << 40 }, unresolved);
     }
 
+    [Theory]
+    [InlineData(new long[] { 10, 20 }, new uint[] { 10 }, false)]      // unresolved registered window: withhold
+    [InlineData(new long[] { 10, 20 }, new uint[] { 10, 20, 5 }, true) ] // once resolved: frames resume
+    [InlineData(new long[0], new uint[] { 10 }, true)]                  // empty registry: frames
+    public void FailClosed_FramesOnlyWhenEveryRegisteredWindowResolved(long[] wanted, uint[] available, bool frame)
+    {
+        var (_, unresolved) = ExclusionResolver.Resolve(wanted, available);
+        Assert.Equal(frame, ExclusionResolver.CanProduceFrame(unresolved.Count));
+    }
+
     [Fact]
     public void Resolver_EmptyWanted_ResolvesNothing()
     {

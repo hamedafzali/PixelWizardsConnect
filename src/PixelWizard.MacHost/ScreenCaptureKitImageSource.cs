@@ -126,7 +126,7 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
         var sinceBuilt = _sinceBuilt.IsRunning ? _sinceBuilt.Elapsed : TimeSpan.Zero;
         var sinceAttempt = _attempted ? _sinceAttempt.Elapsed : TimeSpan.MaxValue;
         if (!FilterRefreshPolicy.NeedsRefresh(have, _builtVersion, version, sinceBuilt, _unresolved, sinceAttempt))
-            return have;
+            return have && ExclusionResolver.CanProduceFrame(_unresolved);
 
         _attempted = true;
         _sinceAttempt.Restart();
@@ -135,7 +135,7 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
         // Fail safe: if the exclusion set changed and the rebuild failed, the old filter would not hide
         // the new window, so produce no frame rather than burn an annotation into the video.
         if (have && _builtVersion != version) ReleaseFilter();
-        return _filter != IntPtr.Zero;
+        return _filter != IntPtr.Zero && ExclusionResolver.CanProduceFrame(_unresolved);
     }
 
     private bool RebuildFilter(int version)
@@ -222,7 +222,7 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
         if (key == _lastUnresolvedLog) return;
         _lastUnresolvedLog = key;
         if (unresolved.Count > 0)
-            _log($"ScreenCaptureKit could not resolve {unresolved.Count} exclusion window(s) ({key}); excluding the rest and retrying.");
+            _log($"ScreenCaptureKit could not resolve {unresolved.Count} exclusion window(s) ({key}): withholding frames until the overlay window can be excluded.");
     }
 
     private void EnsureConfig(int w, int h)

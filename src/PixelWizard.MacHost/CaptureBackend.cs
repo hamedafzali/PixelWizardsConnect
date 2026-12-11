@@ -74,9 +74,15 @@ internal static class CaptureBackendSelector
     };
 }
 
-/// <summary>Splits the wanted exclusion window numbers into those the system knows about and those it does not.</summary>
+/// <summary>Splits the wanted exclusion window numbers into those the system knows about and those it does not. Fails closed: see <see cref="CanProduceFrame"/>.</summary>
 internal static class ExclusionResolver
 {
+    /// <summary>
+    /// The overlay must never be burned into the stream, so a frame is produced only when every registered
+    /// exclusion window was resolved. Any unresolved window means no frame until a retry resolves it.
+    /// </summary>
+    public static bool CanProduceFrame(int unresolvedCount) => unresolvedCount == 0;
+
     public static (List<uint> Resolved, List<long> Unresolved) Resolve(IReadOnlyCollection<long> wanted, IEnumerable<uint> available)
     {
         var have = new HashSet<uint>(available);
@@ -91,7 +97,7 @@ internal static class ExclusionResolver
     }
 }
 
-/// <summary>Decides when the cached shareable content and content filter must be rebuilt.</summary>
+/// <summary>Decides when the cached shareable content and content filter must be rebuilt. While a registered window is unresolved frames are withheld, so the 1 s retry bounds how long a just-created window blanks the video.</summary>
 internal static class FilterRefreshPolicy
 {
     public static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(5);
