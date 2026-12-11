@@ -35,7 +35,7 @@ namespace PixelWizard.Session;
 /// once HandleHandshake's actual code was in front of me, injecting the delegate here
 /// turned out to be the wrong shape, not just an unused option.
 /// </summary>
-public sealed class HostSession : IDisposable
+public sealed partial class HostSession : IDisposable
 {
     private readonly ISessionTransport _transport;
     private readonly HelloMessage _ourHello;
@@ -75,6 +75,7 @@ public sealed class HostSession : IDisposable
         ISessionTimeline? timeline = null, IAiContextRedactor? aiRedactor = null, TimeProvider? timeProvider = null)
     {
         Timeline = timeline ?? new SessionTimeline();
+        _qualityTime = timeProvider ?? TimeProvider.System;
         _collab = new CollaborationEndpoint(ParticipantRole.Host, Timeline);
         _collab.Annotations.Changed += () => AnnotationsChanged?.Invoke();
         _collab.Bookmarks.Changed += () => BookmarksChanged?.Invoke();
@@ -92,6 +93,7 @@ public sealed class HostSession : IDisposable
             _helloComplete = false;
             _handshakeComplete = false;
             _approved = false;
+            ResetQuality();
             _collab.Reset();
             _ai.Reset();
             LogInfo(SessionEventKind.Connected, "Viewer transport connected", SessionEventSource.System);
@@ -99,6 +101,7 @@ public sealed class HostSession : IDisposable
         };
         _transport.Disconnected += () =>
         {
+            StopQuality();
             StopVideo();
             _ai.Reset();
             LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
@@ -137,6 +140,7 @@ public sealed class HostSession : IDisposable
         if (VideoFallbackReason != null) path["fallbackReason"] = VideoFallbackReason;
         Log(SessionEventSource.Host, SessionEventKind.MediaPathSelected, SessionEventSeverity.Info,
             SessionEventSensitivity.Public, "Media path selected", path);
+        StartQuality(); // only here, after approval: the adaptive ladder never runs before it
         Approved?.Invoke();
     }
 
@@ -259,6 +263,7 @@ public sealed class HostSession : IDisposable
             $"StartServerAsync needs a TCP transport; {_transport.GetType().Name} is established by its own code before the session is created.");
     public void Disconnect()
     {
+        StopQuality();
         StopVideo();
         _ai.Reset();
         _transport.Disconnect();
@@ -319,19 +324,19 @@ public sealed class HostSession : IDisposable
         switch (MessageDispatch.ClassifyForHost(msg.Type))
         {
             case HostDispatchAction.MouseMove:
-                MouseMoveReceived?.Invoke(MouseMoveMessage.Deserialize(msg.Data));
+                MouseMoveReceived?.Invoke(ToHostSpace(MouseMoveMessage.Deserialize(msg.Data)));
                 break;
             case HostDispatchAction.MouseClick:
-                MouseClickReceived?.Invoke(MouseClickMessage.Deserialize(msg.Data));
+                MouseClickReceived?.Invoke(ToHostSpace(MouseClickMessage.Deserialize(msg.Data)));
                 break;
             case HostDispatchAction.MouseButtonDown:
-                MouseButtonDownReceived?.Invoke(MouseClickMessage.Deserialize(msg.Data));
+                MouseButtonDownReceived?.Invoke(ToHostSpace(MouseClickMessage.Deserialize(msg.Data)));
                 break;
             case HostDispatchAction.MouseButtonUp:
-                MouseButtonUpReceived?.Invoke(MouseClickMessage.Deserialize(msg.Data));
+                MouseButtonUpReceived?.Invoke(ToHostSpace(MouseClickMessage.Deserialize(msg.Data)));
                 break;
             case HostDispatchAction.MouseWheel:
-                MouseWheelReceived?.Invoke(MouseWheelMessage.Deserialize(msg.Data));
+                MouseWheelReceived?.Invoke(ToHostSpace(MouseWheelMessage.Deserialize(msg.Data)));
                 break;
             case HostDispatchAction.KeyPress:
                 KeyPressReceived?.Invoke(KeyMessage.Deserialize(msg.Data));
@@ -511,6 +516,7 @@ public sealed class HostSession : IDisposable
 
     public void Dispose()
     {
+        StopQuality();
         StopVideo();
         _ai.Reset();
         _transport.Dispose();

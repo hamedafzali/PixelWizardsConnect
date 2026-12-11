@@ -47,6 +47,8 @@ public enum SessionEventKind
     AiSummaryShared,
     /// <summary>An AI message was malformed, out of order or arrived without consent, and was dropped.</summary>
     AiMessageRejected,
+    /// <summary>The adaptive quality ladder moved the host to another rung (old rung, new rung, direction, reason). Never starts or stops the session.</summary>
+    QualityChanged,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>
