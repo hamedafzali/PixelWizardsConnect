@@ -417,4 +417,64 @@ public class SignalingClientTests
         Assert.Equal(WebSocketCloseStatus.NormalClosure, await fake!.Closed.Task.WaitAsync(Limit));
         await client.DisposeAsync(); // idempotent
     }
+
+    [Fact]
+    public async Task RejoinToken_IsKeptFromPairing_ForBothSides()
+    {
+        await using var router = new FakeRouter(async (s, n) =>
+        {
+            await s.ReceiveAsync();
+            if (n == 1)
+            {
+                await s.SendAsync("{\"v\":1,\"type\":\"registered\",\"code\":\"AAAAAA\",\"resumeToken\":\"t\"}");
+                await s.SendAsync("{\"v\":1,\"type\":\"peer-joined\",\"rejoinToken\":\"host-tok\"}");
+            }
+            else await s.SendAsync("{\"v\":1,\"type\":\"joined\",\"rejoinToken\":\"viewer-tok\"}");
+            while (await s.ReceiveAsync() != null) { }
+        });
+        await using var host = new SignalingClient("127.0.0.1", router.Port);
+        await Bounded(host.RegisterAsync());
+        Assert.Null(host.RejoinToken);
+        await Bounded(host.WaitForPeerAsync());
+        Assert.Equal("host-tok", host.RejoinToken);
+
+        await using var viewer = new SignalingClient("127.0.0.1", router.Port);
+        await Bounded(viewer.JoinAsync("AAAAAA"));
+        Assert.Equal("viewer-tok", viewer.RejoinToken);
+    }
+
+    [Fact]
+    public async Task Rejoin_SendsTokenAdoptsTheNewOne_AndStreamsDropNotices()
+    {
+        await using var router = new FakeRouter(async (s, _) =>
+        {
+            await s.ReceiveAsync();
+            await s.SendAsync($"{{\"v\":1,\"type\":\"rejoined\",\"rejoinToken\":\"next\",{Turn}}}");
+            await s.SendAsync("{\"v\":1,\"type\":\"peer-dropped\"}");
+            await s.SendAsync("{\"v\":1,\"type\":\"peer-rejoined\"}");
+            await s.SendAsync("{\"v\":1,\"type\":\"offer\",\"sdp\":\"restart\"}");
+            await s.SendAsync("{\"v\":1,\"type\":\"peer-left\"}");
+            await s.CloseAsync();
+        });
+        await using var client = new SignalingClient("127.0.0.1", router.Port);
+        var re = await Bounded(client.RejoinAsync("old"));
+        Assert.Equal("next", re.RejoinToken);
+        Assert.Equal("next", client.RejoinToken);
+        Assert.NotNull(re.Turn);
+        Assert.Equal("{\"v\":1,\"type\":\"rejoin\",\"rejoinToken\":\"old\"}", (await router.NextReceivedAsync()).ToJsonString());
+        var got = await Drain(client);
+        Assert.Equal(new SignalingMessage[]
+        {
+            new PeerDroppedMessage(), new PeerRejoinedMessage(), new OfferMessage("restart"), new PeerLeftMessage(),
+        }, got);
+    }
+
+    [Fact]
+    public async Task Rejoin_Rejected_SurfacesTheErrorCode()
+    {
+        await using var router = new FakeRouter(async (s, _) => { await s.ReceiveAsync(); await s.FailAsync("rejoin-rejected"); });
+        await using var client = new SignalingClient("127.0.0.1", router.Port);
+        var ex = await Assert.ThrowsAsync<SignalingErrorException>(() => Bounded(client.RejoinAsync("late")));
+        Assert.Equal("rejoin-rejected", ex.Code);
+    }
 }

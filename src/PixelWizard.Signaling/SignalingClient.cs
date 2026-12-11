@@ -25,6 +25,11 @@ namespace PixelWizard.Signaling
     /// Reconnecting: if a registered, unpaired host socket drops, create a NEW client and call
     /// <see cref="ResumeAsync"/> with the token from the first registration, within the router's
     /// 60 s window. It yields the same code. There is no automatic retry.
+    ///
+    /// Mid-session recovery (P7.2): once paired, <see cref="RejoinToken"/> holds this side's token. If the
+    /// socket drops (or the network changes) create a NEW client and call <see cref="RejoinAsync"/> with it,
+    /// within the router's 30 s window; the router then relays the ICE restart.
+    /// <see cref="PeerDroppedMessage"/> and <see cref="PeerRejoinedMessage"/> arrive in the message stream.
     /// </summary>
     public sealed class SignalingClient : IAsyncDisposable
     {
@@ -46,6 +51,12 @@ namespace PixelWizard.Signaling
 
         /// <summary>The room code once registered, resumed or joined.</summary>
         public string? Code { get; private set; }
+
+        /// <summary>
+        /// This side's mid-session token, issued at pairing (<c>joined</c> / <c>peer-joined</c>) and replaced by
+        /// every successful <see cref="RejoinAsync"/>. Null before pairing or against a router without rejoin.
+        /// </summary>
+        public string? RejoinToken { get; private set; }
 
         internal static Uri SignalUri(string routerHost, int routerPort)
         {
@@ -80,6 +91,21 @@ namespace PixelWizard.Signaling
             await ConnectAsync(new JoinMessage(code), ct).ConfigureAwait(false);
             var reply = await ExpectAsync<JoinedMessage>(ct).ConfigureAwait(false);
             Code = code;
+            RejoinToken = reply.RejoinToken;
+            StartReceiving();
+            return reply;
+        }
+
+        /// <summary>
+        /// Opens a new socket and reattaches to the room this side was paired in, after the previous socket dropped
+        /// (P7.2). The token is spent by this call; <see cref="RejoinToken"/> holds the replacement. Throws
+        /// <see cref="SignalingErrorException"/> ("rejoin-rejected") when the token is unknown or the window passed.
+        /// </summary>
+        public async Task<RejoinedMessage> RejoinAsync(string rejoinToken, CancellationToken ct = default)
+        {
+            await ConnectAsync(new RejoinMessage(rejoinToken), ct).ConfigureAwait(false);
+            var reply = await ExpectAsync<RejoinedMessage>(ct).ConfigureAwait(false);
+            RejoinToken = reply.RejoinToken;
             StartReceiving();
             return reply;
         }
@@ -89,7 +115,7 @@ namespace PixelWizard.Signaling
         {
             if (!await _incoming.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
                 throw new InvalidOperationException("The signaling socket closed before a peer joined.");
-            if (_incoming.Reader.TryRead(out var msg) && msg is PeerJoinedMessage pj) return pj;
+            if (_incoming.Reader.TryRead(out var msg) && msg is PeerJoinedMessage pj) { RejoinToken = pj.RejoinToken; return pj; }
             throw new InvalidDataException($"Expected peer-joined, got {msg?.Type}.");
         }
 
