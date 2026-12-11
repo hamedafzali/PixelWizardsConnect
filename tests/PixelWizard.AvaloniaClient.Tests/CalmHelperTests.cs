@@ -156,7 +156,7 @@ public sealed class CalmHelperTests : IDisposable
         var clear = Button(window, "Clear drawings");
         Assert.True(hide.Bounds.Height >= 44);
         Assert.True(clear.Bounds.Height >= 44);
-        Assert.NotEmpty(Avalonia.Automation.AutomationProperties.GetName(hide));
+        Assert.False(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(hide)));
         window.Close();
     }
 

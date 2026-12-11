@@ -145,6 +145,7 @@ public sealed partial class HostSession : IDisposable
             _approved = false;
             _helloComplete = false;
             _handshakeComplete = false;
+            StopQuality(); // the adaptive ladder stops before the pipeline, as on every other stop path
             StopVideo();
             _collab.Reset();
             _ai.Reset();
