@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -31,6 +32,7 @@ var (
 	signalPingInterval    time.Duration
 	signalPongTimeout     time.Duration
 	signalResumeWindow    time.Duration
+	signalRejoinWindow    time.Duration // 0 turns mid-session rejoin off
 	// signalAllowedOrigins is the normalized set of browser Origins allowed on /signal.
 	signalAllowedOrigins map[string]bool
 )
@@ -53,6 +55,7 @@ func initSignalConfig() {
 	signalPingInterval = getDurationEnv("SIGNAL_PING_INTERVAL", 20*time.Second)
 	signalPongTimeout = getDurationEnv("SIGNAL_PONG_TIMEOUT", 10*time.Second)
 	signalResumeWindow = getDurationEnv("SIGNAL_RESUME_WINDOW", 60*time.Second)
+	signalRejoinWindow = getDurationEnv("SIGNAL_REJOIN_WINDOW", 30*time.Second)
 	origins, err := parseAllowedOrigins(getEnv("SIGNAL_ALLOWED_ORIGINS", ""))
 	if err != nil {
 		log.Fatalf("invalid SIGNAL_ALLOWED_ORIGINS: %v", err)
@@ -144,6 +147,7 @@ type signalOut struct {
 	Type        string      `json:"type"`
 	Code        string      `json:"code,omitempty"`
 	ResumeToken string      `json:"resumeToken,omitempty"`
+	RejoinToken string      `json:"rejoinToken,omitempty"`
 	Turn        *signalTurn `json:"turn,omitempty"`
 	Message     string      `json:"message,omitempty"`
 }
@@ -158,6 +162,7 @@ var knownSignalTypes = map[string]bool{
 	"register": true, "registered": true, "resume": true, "resumed": true,
 	"join": true, "joined": true, "peer-joined": true, "peer-left": true, "error": true,
 	"offer": true, "answer": true, "candidate": true, "end-of-candidates": true, "bye": true,
+	"rejoin": true, "rejoined": true, "peer-dropped": true, "peer-rejoined": true,
 }
 
 // isJSONString and friends look at raw field values without decoding them, so a relayed
@@ -230,10 +235,20 @@ type signalRoom struct {
 	code      string
 	token     string // resume token
 	createdAt time.Time
-	host      *signalPeer // nil while the host is disconnected and may still resume
+	host      *signalPeer // nil while the host is disconnected and may still resume or rejoin
 	hostGone  time.Time   // when host became nil
-	viewer    *signalPeer // non-nil once paired
+	viewer    *signalPeer // nil until paired, and while the viewer is disconnected and may rejoin
 	ended     bool
+
+	// Mid-session recovery (P7.2). paired is set once a viewer has joined and never cleared.
+	// Each side has a room-scoped rejoin token, replaced every time it is used. A paired room
+	// whose side stays disconnected for signalRejoinWindow is deleted.
+	paired       bool
+	hostRejoin   string
+	viewerRejoin string
+	viewerGone   time.Time
+	hostTimer    *time.Timer
+	viewerTimer  *time.Timer
 }
 
 type signalPeer struct {
@@ -249,6 +264,12 @@ type signalPeer struct {
 
 	windowStart time.Time // per-socket message rate, own goroutine only
 	windowCount int
+
+	// abnormalClose is set by the read loop when the socket ended without a close frame (a
+	// network drop), which is the only kind of close that opens the rejoin window. A close
+	// frame, a bye or a protocol error ends a paired room at once, as before.
+	abnormalClose bool
+	selfClosed    atomic.Bool // this side closed the socket (error, peer-left, replaced)
 }
 
 var (
@@ -272,10 +293,21 @@ func signalCodeInUse(code string) bool {
 // sweepSignalRooms deletes unpaired rooms whose code has expired or whose host did not resume
 // in time, and closes the socket of an expired room whose host is still connected.
 func sweepSignalRooms(now time.Time) {
-	var closing []*signalPeer
+	var closing, leaving []*signalPeer // leaving: remaining peers of an expired paired room
 	signalMu.Lock()
 	for code, room := range signalRooms {
-		if room.viewer != nil {
+		if room.paired {
+			if signalRejoinWindow > 0 && rejoinExpired(room, now) {
+				room.ended = true
+				delete(signalRooms, code)
+				stopRejoinTimers(room)
+				for _, p := range []*signalPeer{room.host, room.viewer} {
+					if p != nil {
+						leaving = append(leaving, p)
+					}
+				}
+				log.Printf("Cleaned up signal room after the rejoin window: Code=%s", code)
+			}
 			continue
 		}
 		abandoned := room.host == nil && now.Sub(room.hostGone) > signalResumeWindow
@@ -291,6 +323,25 @@ func sweepSignalRooms(now time.Time) {
 	signalMu.Unlock()
 	for _, p := range closing {
 		p.conn.CloseNow()
+	}
+	for _, p := range leaving {
+		p.sendAndClose(signalOut{V: 1, Type: "peer-left"}, websocket.StatusNormalClosure, "rejoin window expired")
+	}
+}
+
+// rejoinExpired reports whether a paired room has had a side disconnected for the whole rejoin
+// window. Called with signalMu held.
+func rejoinExpired(room *signalRoom, now time.Time) bool {
+	return (room.host == nil && now.Sub(room.hostGone) >= signalRejoinWindow) ||
+		(room.viewer == nil && now.Sub(room.viewerGone) >= signalRejoinWindow)
+}
+
+func stopRejoinTimers(room *signalRoom) {
+	if room.hostTimer != nil {
+		room.hostTimer.Stop()
+	}
+	if room.viewerTimer != nil {
+		room.viewerTimer.Stop()
 	}
 }
 
@@ -354,6 +405,7 @@ func handleSignal(w http.ResponseWriter, r *http.Request) {
 	for {
 		typ, data, err := conn.Read(ctx)
 		if err != nil {
+			p.abnormalClose = websocket.CloseStatus(err) == -1 && !p.selfClosed.Load()
 			return
 		}
 		if typ != websocket.MessageText {
@@ -429,7 +481,7 @@ func (p *signalPeer) pingLoop(ctx context.Context) {
 // handle processes one known message and reports whether the socket should stay open.
 func (p *signalPeer) handle(typ string, fields map[string]json.RawMessage, raw []byte) bool {
 	switch typ {
-	case "register", "resume", "join":
+	case "register", "resume", "join", "rejoin":
 		if p.role != "" {
 			p.fail("bad-message", typ+" is only valid as the first message")
 			return false
@@ -440,10 +492,15 @@ func (p *signalPeer) handle(typ string, fields map[string]json.RawMessage, raw [
 			p.fail("bad-message", "invalid fields for "+typ)
 			return false
 		}
-		other := p.pairedPeer()
-		if other == nil {
+		other, paired := p.pairedPeer()
+		if !paired {
 			p.fail("bad-message", typ+" before pairing")
 			return false
+		}
+		if other == nil {
+			// The other side is between sockets (rejoin window). Nothing to deliver to; a
+			// bye still ends the room.
+			return typ != "bye"
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), signalWriteTimeout)
 		defer cancel()
@@ -472,6 +529,13 @@ func (p *signalPeer) handleFirst(typ string, fields map[string]json.RawMessage) 
 	switch typ {
 	case "register":
 		return p.register()
+	case "rejoin":
+		var token string
+		if !isJSONString(fields["rejoinToken"]) || json.Unmarshal(fields["rejoinToken"], &token) != nil {
+			p.fail("bad-message", "rejoin needs a rejoinToken")
+			return false
+		}
+		return p.rejoin(token)
 	case "resume":
 		var token string
 		if !isJSONString(fields["resumeToken"]) || json.Unmarshal(fields["resumeToken"], &token) != nil {
@@ -529,8 +593,8 @@ func (p *signalPeer) resume(token string) bool {
 		}
 		expired := now.Sub(room.createdAt) > codeTTL ||
 			(room.host == nil && now.Sub(room.hostGone) > signalResumeWindow)
-		if room.viewer != nil || expired {
-			break // paired rooms do not resume in v1; expired ones are swept
+		if room.paired || expired {
+			break // paired rooms use rejoin, not resume; expired ones are swept
 		}
 		// A half-open socket the router has not noticed yet is replaced by the new one.
 		old = room.host
@@ -557,13 +621,13 @@ func (p *signalPeer) resume(token string) bool {
 
 func (p *signalPeer) join(code string) bool {
 	var host *signalPeer
-	var errCode string
+	var errCode, hostRejoin, viewerRejoin string
 	signalMu.Lock()
 	room := signalRooms[code]
 	switch {
 	case room == nil:
 		errCode = "code-unknown"
-	case room.viewer != nil:
+	case room.paired:
 		errCode = "code-used"
 	case nowFunc().Sub(room.createdAt) > codeTTL:
 		room.ended = true
@@ -575,10 +639,23 @@ func (p *signalPeer) join(code string) bool {
 	case room.host == nil:
 		errCode = "code-unknown" // the host is between sockets; nobody to pair with yet
 	default:
+		hostToken, err1 := generateSecret()
+		viewerToken, err2 := generateSecret()
+		if err1 != nil || err2 != nil {
+			errCode = "internal"
+			break
+		}
 		room.viewer, p.room = p, room
+		room.paired, room.hostRejoin, room.viewerRejoin = true, hostToken, viewerToken
 		host = room.host
+		hostRejoin, viewerRejoin = hostToken, viewerToken
 	}
 	signalMu.Unlock()
+
+	if errCode == "internal" {
+		p.conn.Close(websocket.StatusInternalError, "internal error")
+		return false
+	}
 
 	if errCode != "" {
 		p.fail(errCode, "cannot join with that code")
@@ -589,42 +666,129 @@ func (p *signalPeer) join(code string) bool {
 
 	// The viewer's joined goes out first, so nothing the host sends after peer-joined can
 	// reach the viewer ahead of it. TURN credentials are per socket.
-	if !p.send(signalOut{V: 1, Type: "joined", Turn: issueTurn()}) {
+	if !p.send(signalOut{V: 1, Type: "joined", Turn: issueTurn(), RejoinToken: viewerRejoin}) {
 		return false
 	}
-	host.send(signalOut{V: 1, Type: "peer-joined", Turn: issueTurn()})
+	host.send(signalOut{V: 1, Type: "peer-joined", Turn: issueTurn(), RejoinToken: hostRejoin})
 	return true
 }
 
-// pairedPeer returns the other side of a paired room, or nil when there is none.
-func (p *signalPeer) pairedPeer() *signalPeer {
+// pairedPeer returns the other side of a paired room and whether the room is paired. The peer
+// is nil while that side is between sockets.
+func (p *signalPeer) pairedPeer() (other *signalPeer, paired bool) {
 	signalMu.Lock()
 	defer signalMu.Unlock()
 	room := p.room
-	if room == nil || room.ended || room.viewer == nil {
-		return nil
+	if room == nil || room.ended || !room.paired {
+		return nil, false
 	}
 	if p == room.host {
-		return room.viewer
+		return room.viewer, true
 	}
-	return room.host
+	return room.host, true
 }
 
-// disconnect runs when a socket's read loop ends. A paired room ends and the other peer is told;
-// an unpaired host keeps its registration for the resume window.
+// rejoin reattaches a socket to a paired room whose side lost its socket, within the rejoin
+// window. The token is the only authorization: it is room-scoped, side-scoped, compared in
+// constant time, and replaced by a new one on every use. It never creates a room, never yields
+// a code and never pairs anyone new.
+func (p *signalPeer) rejoin(token string) bool {
+	newToken, err := generateSecret()
+	if err != nil {
+		p.conn.Close(websocket.StatusInternalError, "internal error")
+		return false
+	}
+	var old, other *signalPeer
+	side := ""
+	signalMu.Lock()
+	now := nowFunc()
+	if signalRejoinWindow > 0 {
+		for _, room := range signalRooms {
+			if !room.paired || room.ended {
+				continue
+			}
+			hostMatch := subtle.ConstantTimeCompare([]byte(token), []byte(room.hostRejoin)) == 1
+			viewerMatch := subtle.ConstantTimeCompare([]byte(token), []byte(room.viewerRejoin)) == 1
+			if !hostMatch && !viewerMatch {
+				continue
+			}
+			if rejoinExpired(room, now) {
+				break // the sweep deletes it
+			}
+			if hostMatch {
+				side, old, other = "host", room.host, room.viewer
+				room.host, room.hostGone, room.hostRejoin = p, time.Time{}, newToken
+				if room.hostTimer != nil {
+					room.hostTimer.Stop()
+				}
+			} else {
+				side, old, other = "viewer", room.viewer, room.host
+				room.viewer, room.viewerGone, room.viewerRejoin = p, time.Time{}, newToken
+				if room.viewerTimer != nil {
+					room.viewerTimer.Stop()
+				}
+			}
+			// A half-open socket the router has not noticed yet is replaced by the new one.
+			if old != nil {
+				old.room = nil
+			}
+			p.room = room
+			break
+		}
+	}
+	signalMu.Unlock()
+
+	if side == "" {
+		p.fail("rejoin-rejected", "unknown or expired token")
+		return false
+	}
+	if old != nil {
+		old.selfClosed.Store(true)
+		old.conn.CloseNow()
+	}
+	p.role = side
+	close(p.established)
+	if !p.send(signalOut{V: 1, Type: "rejoined", RejoinToken: newToken, Turn: issueTurn()}) {
+		return false
+	}
+	if other != nil {
+		other.send(signalOut{V: 1, Type: "peer-rejoined"})
+	}
+	return true
+}
+
+// disconnect runs when a socket's read loop ends. A paired room whose socket dropped (no close
+// frame) is kept for signalRejoinWindow so the peer can rejoin; any other end of a paired room
+// ends it at once and tells the other peer. An unpaired host keeps its registration for the
+// resume window.
 func (p *signalPeer) disconnect() {
 	var other *signalPeer
+	dropped := false
 	signalMu.Lock()
 	room := p.room
 	p.room = nil
 	if room != nil && !room.ended {
-		if room.viewer != nil {
-			room.ended = true
-			delete(signalRooms, room.code)
-			if p == room.host {
+		if room.paired {
+			isHost := p == room.host
+			if isHost {
 				other = room.viewer
 			} else {
 				other = room.host
+			}
+			if p.abnormalClose && signalRejoinWindow > 0 {
+				now := nowFunc()
+				if isHost {
+					room.host, room.hostGone = nil, now
+					room.hostTimer = time.AfterFunc(signalRejoinWindow, func() { sweepSignalRooms(nowFunc()) })
+				} else {
+					room.viewer, room.viewerGone = nil, now
+					room.viewerTimer = time.AfterFunc(signalRejoinWindow, func() { sweepSignalRooms(nowFunc()) })
+				}
+				dropped = true
+			} else {
+				room.ended = true
+				delete(signalRooms, room.code)
+				stopRejoinTimers(room)
 			}
 		} else if room.host == p {
 			room.host, room.hostGone = nil, nowFunc()
@@ -632,9 +796,14 @@ func (p *signalPeer) disconnect() {
 	}
 	signalMu.Unlock()
 
-	if other != nil {
-		other.sendAndClose(signalOut{V: 1, Type: "peer-left"}, websocket.StatusNormalClosure, "peer left")
+	if other == nil {
+		return
 	}
+	if dropped {
+		other.send(signalOut{V: 1, Type: "peer-dropped"})
+		return
+	}
+	other.sendAndClose(signalOut{V: 1, Type: "peer-left"}, websocket.StatusNormalClosure, "peer left")
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -652,6 +821,7 @@ func (p *signalPeer) send(msg signalOut) bool {
 // sendAndClose writes a final message, then closes. Only the first call has any effect.
 func (p *signalPeer) sendAndClose(msg signalOut, status websocket.StatusCode, reason string) {
 	p.closeOnce.Do(func() {
+		p.selfClosed.Store(true)
 		p.send(msg)
 		p.conn.Close(status, reason)
 	})

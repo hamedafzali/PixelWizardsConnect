@@ -584,7 +584,7 @@ func TestSignal_CodeIsOneTime(t *testing.T) {
 	// The pairing is undisturbed, and once the room is over the code is simply unknown.
 	host.send(t, `{"v":1,"type":"end-of-candidates"}`)
 	viewer.recvType(t, "end-of-candidates")
-	host.c.CloseNow()
+	host.c.Close(websocket.StatusNormalClosure, "") // a close frame ends a paired room at once
 	viewer.recvType(t, "peer-left")
 	waitFor(t, "room removal", func() bool { e, _ := roomState(code); return !e })
 
@@ -641,8 +641,10 @@ func TestSignal_CodesAreUnique(t *testing.T) {
 func TestSignal_PeerLeftWhenEitherSideCloses(t *testing.T) {
 	url := startSignalServer(t)
 
+	// A close frame ends the room at once. (A socket that drops without one opens the rejoin
+	// window instead; see signal_rejoin_test.go.)
 	host, viewer, code := pair(t, url)
-	viewer.c.CloseNow()
+	viewer.c.Close(websocket.StatusNormalClosure, "")
 	host.recvType(t, "peer-left")
 	host.expectClosed(t)
 	waitFor(t, "room removal", func() bool { e, _ := roomState(code); return !e })

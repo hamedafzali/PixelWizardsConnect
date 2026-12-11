@@ -84,8 +84,8 @@ host                         router                        viewer
 | `resume` | host → router | `resumeToken` | First message on a new host socket, instead of `register`. See *Reconnecting*. |
 | `resumed` | router → host | `code` | Same code as before. |
 | `join` | viewer → router | `code` | First message on a viewer socket. |
-| `joined` | router → viewer | `turn` (optional) | The room is now paired. |
-| `peer-joined` | router → host | `turn` (optional) | Sent at the same moment as `joined`. |
+| `joined` | router → viewer | `turn` (optional), `rejoinToken` | The room is now paired. `rejoinToken` is this side's mid-session token (see *Reconnecting mid-session*). |
+| `peer-joined` | router → host | `turn` (optional), `rejoinToken` | Sent at the same moment as `joined`. |
 | `peer-left` | router → peer | none | The other socket closed or sent `bye`. The router then closes this socket. |
 | `error` | router → peer | `code`, `message` | Always followed by close. `message` is for logs, not for users. |
 
@@ -133,6 +133,7 @@ sent before pairing is `bad-message`.
 | `code-unknown` | `join` with a code that does not exist or has expired |
 | `code-used` | `join` with a code that has already been joined |
 | `resume-rejected` | `resume` with an unknown or expired token |
+| `rejoin-rejected` | `rejoin` with an unknown, spent or expired token, or after the rejoin window |
 | `rate-limited` | Any limit below |
 | `timeout` | No first message within 10 s of connecting |
 
@@ -146,8 +147,36 @@ changes).
   same code, and the host keeps waiting.
 - After 60 s the registration is deleted and its code becomes `code-unknown`.
 
-Once paired, either socket closing ends the room. Reconnecting mid-session (ICE restart over a
-new socket) is Phase 7, and adds message types rather than changing these.
+### Reconnecting mid-session (Phase 7, additive)
+
+Once paired, a socket that **drops without a WebSocket close frame** (a network change, a dead
+link; also a missed pong) no longer ends the room at once. The router keeps the room for at most
+**30 s** (`SIGNAL_REJOIN_WINDOW`; `0` turns this off) so the peer can come back and the two apps
+can run an ICE restart on the same peer connection. Everything else still ends the room
+immediately, as before: a close frame (a normal close or going away), a `bye`, and any protocol
+error. A peer that ends the session on purpose therefore closes the socket properly or sends `bye`.
+
+| `type` | Direction | Fields | Notes |
+|---|---|---|---|
+| `rejoin` | peer → router | `rejoinToken` | First message on a new socket, instead of `register`/`resume`/`join`. |
+| `rejoined` | router → peer | `rejoinToken`, `turn` (optional) | The socket now holds this side of the same room. `rejoinToken` is the **new** token; the old one is spent. `turn` is a fresh credential pair. |
+| `peer-dropped` | router → peer | none | The other side's socket dropped; the room is waiting for it. The socket stays open. |
+| `peer-rejoined` | router → peer | none | The other side is back on a new socket. |
+
+- At pairing each side gets its own `rejoinToken` (32 random bytes, hex), in `joined` (viewer) and
+  `peer-joined` (host). It is valid for that room and that side only. The router compares it in
+  constant time, and replaces it on every use (single use per drop).
+- `rejoin` shares the per-IP limiter of `register` and `resume`.
+- A `rejoin` within the window reattaches the new socket to the **same room and side**. It never
+  creates a room, never returns a code and never pairs anyone else. If the old socket of that side
+  is still open but half-dead, the new one replaces it.
+- After `rejoined`, the host (the offerer) sends a new `offer` (ICE restart) once it has both
+  `peer-rejoined`/`rejoined`, and the viewer answers; candidates trickle as before. Relayed
+  messages sent while the other side is between sockets are dropped, not queued.
+- When the window runs out the room is deleted, the remaining peer gets `peer-left`, the socket
+  closes, and the code is `code-unknown`. Reconnecting after that needs a new code and a new
+  approval. A `rejoin` with an unknown, spent or late token is answered with `rejoin-rejected`.
+- Rejoin is only about signalling. Whether a session may continue is decided by the peers (docs/PHASE7-PLAN.md, P7.2).
 
 `resumeToken` is 32 random bytes, hex-encoded, compared in constant time, and valid only for the
 registration it was issued with.
@@ -159,10 +188,11 @@ registration it was issued with.
 | Frame size | 64 KiB (an SDP offer with one data channel is about 1–3 KiB) |
 | Messages per socket | 100 per 10 s, then `rate-limited` |
 | Open sockets per IP | 20 (offices share one public IP) |
-| `register` and `resume` | One per-IP limiter, shared by the two (10 per minute) |
+| `register`, `resume` and `rejoin` | One per-IP limiter, shared by the three (10 per minute) |
 | `join` | Its own per-IP limiter (10 per minute) |
 | First message | Within 10 s of the upgrade |
 | Unpaired registration | Code TTL (30 min), plus the 60 s resume window after a socket drop |
+| Paired room, one side dropped | 30 s rejoin window, then the room is deleted |
 
 All of these are environment-configurable like the existing ones, and the defaults above are
 what tests assert.
@@ -176,7 +206,7 @@ what tests assert.
   middle. That is the same trust it already has over `sessionSecret` on the HTTP route, and it is
   why the router is self-hosted. End-to-end fingerprint verification (for example, a short code
   both users compare) is not in v1.
-- **The router never logs** SDP, candidates, TURN credentials or resume tokens. It logs codes
+- **The router never logs** SDP, candidates, TURN credentials, resume tokens or rejoin tokens. It logs codes
   only when they are created and expired, as it does now.
 - **`Origin` is checked against an allow-list.** `SIGNAL_ALLOWED_ORIGINS` (comma-separated exact
   origins, default empty) lists the browser origins that may open `/signal`. A request with no
