@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using PixelWizard.Core.Collaboration;
 using PixelWizard.Core.Interfaces;
+using PixelWizard.Core.Media;
 using PixelWizard.Core.Timeline;
 using PixelWizard.Protocol;
 
@@ -75,8 +76,10 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
             m => _transport.SendMessageAsync(m), item => ContextReceived?.Invoke(item));
         _ourHello = ourHello ?? throw new ArgumentNullException(nameof(ourHello));
         _sessionSecret = sessionSecret;
+        WatchVideoTrack();
         _transport.Connected += async () =>
         {
+            ResetLink();
             _peerHello = null;
             _collab.Reset();
             _ai.Reset();
@@ -99,6 +102,7 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
             _awaitingHelloResponse = false;
             _awaitingApproval = false;
             _ai.Reset();
+            ResetLink();
             LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
         };
@@ -213,9 +217,11 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
         switch (action)
         {
             case ViewerDispatchAction.ApplyFullScreen:
+                NoteReceivingPath(MediaPath.Jpeg);
                 FullScreenReceived?.Invoke(msg.Data);
                 break;
             case ViewerDispatchAction.ApplyScreenDelta:
+                NoteReceivingPath(MediaPath.Jpeg);
                 ScreenDeltaReceived?.Invoke(ScreenDelta.Deserialize(msg.Data));
                 break;
             case ViewerDispatchAction.HostHelloAck:
@@ -242,9 +248,13 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
                 break;
             case ViewerDispatchAction.LatencyPong:
                 if (msg.Data.Length >= 8)
-                    LatencyMeasured?.Invoke((int)Math.Max(0,
+                {
+                    int ms = (int)Math.Max(0,
                         (DateTime.UtcNow - new DateTime(BitConverter.ToInt64(msg.Data, 0), DateTimeKind.Utc))
-                        .TotalMilliseconds));
+                        .TotalMilliseconds);
+                    NoteRtt(ms);
+                    LatencyMeasured?.Invoke(ms);
+                }
                 break;
             case ViewerDispatchAction.Clipboard:
                 ClipboardReceived?.Invoke(Encoding.UTF8.GetString(msg.Data));
@@ -307,6 +317,67 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
 
     /// <summary>Offers a summary to the host. False, nothing sent, unless connected with AI negotiated. Consent is not required.</summary>
     public Task<bool> ShareAiSummaryAsync(PixelWizard.Core.Ai.AiSummary summary) => _ai.ShareSummaryAsync(summary);
+
+    // ---- Link quality snapshot (P7.1): display-only ----
+
+    private readonly object _linkLock = new();
+    private MediaPath _receivingPath = MediaPath.None;
+    private double? _rttMs;
+    private LinkQualitySnapshot? _linkQuality;
+    private bool _videoWatched;
+
+    /// <summary>
+    /// What this viewer can tell about the link: transport, the path it is receiving right now (H.264 track or
+    /// media-jpeg), and the latest Ping/Pong round trip when one was measured. The host adapts quality; the viewer
+    /// only shows it, so <see cref="LinkQualitySnapshot.Rung"/> is always null. Never used for a safety decision.
+    /// </summary>
+    public LinkQualitySnapshot LinkQuality { get { lock (_linkLock) return _linkQuality ??= BuildLinkQuality(); } }
+
+    /// <summary>Raised when <see cref="LinkQuality"/> changed (path switch, new RTT, disconnect).</summary>
+    public event Action<LinkQualitySnapshot>? LinkQualityChanged;
+
+    private string TransportName() => _transport is IVideoTrackTransport ? "webrtc" : _transport is ITcpSessionTransport ? "tcp" : "websocket";
+
+    private LinkQualitySnapshot BuildLinkQuality() =>
+        new(TransportName(), _receivingPath, _rttMs, null, null, LinkHealth.Good);
+
+    private void NoteReceivingPath(MediaPath path)
+    {
+        lock (_linkLock) { if (_receivingPath == path) return; _receivingPath = path; }
+        PublishLink();
+    }
+
+    private void NoteRtt(double ms)
+    {
+        lock (_linkLock) _rttMs = ms;
+        PublishLink();
+    }
+
+    // The H.264 receiver attaches to the track itself; this only observes that access units are arriving.
+    private void WatchVideoTrack()
+    {
+        if (_videoWatched || _transport is not IVideoTrackTransport vt) return;
+        _videoWatched = true;
+        vt.VideoAccessUnitReceived += (_, _) => NoteReceivingPath(MediaPath.H264);
+    }
+
+    private void ResetLink()
+    {
+        lock (_linkLock) { _receivingPath = MediaPath.None; _rttMs = null; }
+        PublishLink();
+    }
+
+    private void PublishLink()
+    {
+        LinkQualitySnapshot next;
+        lock (_linkLock)
+        {
+            next = BuildLinkQuality();
+            if (next == _linkQuality) return;
+            _linkQuality = next;
+        }
+        LinkQualityChanged?.Invoke(next);
+    }
 
     public void Dispose()
     {
