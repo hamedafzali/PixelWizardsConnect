@@ -5,18 +5,14 @@
              x:Class="PixelWizard.AvaloniaClient.Views.LiveScreenView"
              x:DataType="vm:ViewerViewModel">
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Grid.Transitions>
-            <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
-            </Transitions>
-        </Grid.Transitions>
 
         <!-- Toolbar -->
         <Border Grid.Row="0" Background="{StaticResource Brush.Toolbar.Bg}"
                 CornerRadius="12,12,0,0" Padding="12,4" MinHeight="44">
-            <DockPanel VerticalAlignment="Center">
+            <!-- The left side shrinks and clips; the right side (Disconnect last) always keeps its room. -->
+            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                 <!-- Left: live indicator + stats -->
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Spacing="16">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="16" ClipToBounds="True" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space.8}">
                         <Ellipse Width="7" Height="7" Fill="{StaticResource Brush.Indicator.On}" VerticalAlignment="Center"/>
                         <TextBlock Text="Live"
@@ -53,7 +49,7 @@
                 </StackPanel>
 
                 <!-- Right: [Quality] [Clipboard] [Chat] [Zoom ComboBox] [+] [−] [Disconnect] -->
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right"
+                <StackPanel Grid.Column="1" Orientation="Horizontal"
                             Spacing="4" VerticalAlignment="Center">
 
                     <!-- Sidebar toggle and pop out: only where the view is given them -->
@@ -126,7 +122,7 @@
                                 Margin="0,-4,-4,0"
                                 IsVisible="{Binding $parent[views:LiveScreenView].Chat.HasUnread}">
                             <TextBlock Text="{Binding $parent[views:LiveScreenView].Chat.UnreadCount}"
-                                       FontSize="9" Foreground="White"
+                                       FontSize="11" Foreground="White"
                                        FontWeight="Bold"/>
                         </Border>
                     </Panel>
@@ -165,7 +161,7 @@
                             ToolTip.Tip="End session and disconnect"
                             AutomationProperties.Name="Disconnect from session"/>
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- Feature 3: No-frames warning banner -->

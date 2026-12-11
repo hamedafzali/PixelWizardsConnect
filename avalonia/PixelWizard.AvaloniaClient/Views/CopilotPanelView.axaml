@@ -79,6 +79,9 @@
                         <TextBlock Text="{Binding Message}" FontSize="13" TextWrapping="Wrap"
                                    Foreground="{StaticResource Brush.Text.Primary}"
                                    AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock Text="{Binding Hint}" FontSize="13" TextWrapping="Wrap"
+                                   IsVisible="{Binding HasHint}"
+                                   Foreground="{StaticResource Brush.Text.Secondary}"/>
                         <Button Classes="Secondary" Content="Try again" HorizontalAlignment="Left"
                                 Command="{Binding RetryCommand}" IsVisible="{Binding HasRetry}"
                                 AutomationProperties.Name="Try the AI call again"/>

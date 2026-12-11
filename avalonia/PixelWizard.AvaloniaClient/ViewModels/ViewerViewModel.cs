@@ -111,6 +111,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     /// <summary>The read-only timeline and bookmarks pane (this viewer's own timeline).</summary>
     public TimelinePaneViewModel Timeline { get; } = new();
 
+    /// <summary>A failure the person can act on, in plain words. The shell shows it in one dismissible panel.</summary>
+    public event Action<FailureNotice>? Failed;
+
     /// <summary>Transport, media path, RTT and health, shown in the toolbar while connected.</summary>
     public LinkQualityIndicatorViewModel Quality { get; } = new();
 
@@ -390,7 +393,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             _session = BuildSession(() => new TcpTransport(), _sessionSecret);
             await _session.ConnectAsync(host, port, UseTls);
         }
-        catch (Exception ex) { _shell.Status = FriendlyError.Describe(ex); IsConnecting = false; }
+        catch (Exception ex) { _shell.Status = FriendlyError.Describe(ex); IsConnecting = false; Failed?.Invoke(FailureNotices.ForConnection(ex)); }
     }
 
     // Router mode: join the room for the code through the router's /signal, then run the session over
@@ -429,6 +432,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             if (session != null && _session == session) { _session = null; session.Dispose(); }
             _shell.Status = FriendlyError.Describe(ex);
             IsConnecting = false;
+            Failed?.Invoke(FailureNotices.ForConnection(ex));
         }
     }
 
@@ -500,6 +504,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
                 KeyboardActive = false;
                 if (failure is CertificatePinMismatchException mismatch)
                     _ = OfferPinResetAsync(mismatch);
+                else if (failure != null)
+                    Failed?.Invoke(FailureNotices.ForConnection(failure));
             });
         };
         session.BytesReceived   += b => _receivedBytes += b;

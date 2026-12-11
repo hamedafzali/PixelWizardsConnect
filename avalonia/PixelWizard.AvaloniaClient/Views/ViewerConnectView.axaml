@@ -6,11 +6,6 @@
              x:DataType="vm:ViewerViewModel">
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
-        <ScrollViewer.Transitions>
-            <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
-            </Transitions>
-        </ScrollViewer.Transitions>
         <StackPanel Margin="{StaticResource Space.32x24}" Spacing="0" MaxWidth="520">
 
             <DockPanel Margin="{StaticResource Space.Bottom.24}">

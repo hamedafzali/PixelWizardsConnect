@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             x:Class="PixelWizard.AvaloniaClient.Views.FailurePanelView"
+             x:DataType="vm:FailurePanelViewModel"
+             AutomationProperties.Name="Problem notice"
+             AutomationProperties.LiveSetting="Assertive">
+
+    <!-- Plain words: what happened, what to try. Never closes itself; Dismiss is the one button. -->
+    <Border Background="#FFF1F2" BorderBrush="#B91C1C" BorderThickness="2" CornerRadius="10" Padding="16">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="18" Background="#B91C1C"
+                    VerticalAlignment="Top">
+                <TextBlock Text="{Binding Icon}" Foreground="White" FontSize="20" FontWeight="Bold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="{StaticResource FontSize.Lg}" FontWeight="SemiBold"
+                           Foreground="#7F1D1D" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding What}" FontSize="{StaticResource FontSize.Md}"
+                           Foreground="#1F2937" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding NextStep}" FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold"
+                           Foreground="#1F2937" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button x:Name="DismissButton" Grid.Column="2" Classes="Secondary Calm" Content="Dismiss"
+                    Command="{Binding DismissCommand}" VerticalAlignment="Top"
+                    AutomationProperties.Name="Dismiss this message"/>
+        </Grid>
+    </Border>
+</UserControl>

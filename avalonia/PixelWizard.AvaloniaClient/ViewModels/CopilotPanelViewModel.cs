@@ -159,6 +159,11 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
     /// <summary>A plain-words notice (an error with its cause, or a hint). Never affects the session.</summary>
     public string Message { get => _message; private set { this.RaiseAndSetIfChanged(ref _message, value); this.RaisePropertyChanged(nameof(HasMessage)); } }
     public bool HasMessage => _message.Length > 0;
+
+    private string _hint = "";
+    /// <summary>What to try next after an AI problem. Empty when there is nothing to suggest.</summary>
+    public string Hint { get => _hint; private set { this.RaiseAndSetIfChanged(ref _hint, value); this.RaisePropertyChanged(nameof(HasHint)); } }
+    public bool HasHint => _hint.Length > 0;
     public bool HasRetry => _retryPurpose != null && !IsBusy && CanRetryNow;
     private bool CanRetryNow => _retryPurpose == CopilotPurpose.Suggest ? CanAsk : CanSummarize;
 
@@ -245,12 +250,13 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
         var session = _session;
         if (session == null || !CanEnable) return;
         Message = "";
+        Hint = "";
 
         if (!TryBuildOptions(out var options, out var uri, out var error)) { Message = error; return; }
 
         IAiProvider provider;
         try { provider = _providerFactory(options!); }
-        catch (Exception e) { Message = e is AiProviderException ? e.Message : "The AI settings could not be used."; return; }
+        catch (Exception e) { Message = e is AiProviderException ? e.Message : "The AI settings could not be used."; Hint = FailureNotices.ForAi(e).NextStep; return; }
 
         var kind = OpenAiCompatibleProvider.IsLoopback(uri!) ? AiProviderKind.Local : AiProviderKind.Cloud;
         var name = ProviderNameFor(kind, options!.Model, uri!);
@@ -389,7 +395,7 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
                 if (summary != null) OnUi(() => Items.Add(NewSummaryItem(summary)));
             }
         }
-        catch (Exception) { Message = StatusText(CopilotStatus.Error); _retryPurpose = purpose; }
+        catch (Exception ex) { Message = StatusText(CopilotStatus.Error); Hint = FailureNotices.ForAi(ex).NextStep; _retryPurpose = purpose; }
         finally { if (ReferenceEquals(_cts, cts)) _cts = null; cts.Dispose(); }
 
         var status = svc.LastStatus;
@@ -398,6 +404,8 @@ public sealed class CopilotPanelViewModel : ReactiveObject, IDisposable
         OnUi(() =>
         {
             if (text.Length > 0) Message = text;
+            if (status is CopilotStatus.Timeout or CopilotStatus.Error)
+                Hint = FailureNotices.ForAi(new AiProviderException(status == CopilotStatus.Timeout ? AiProviderFailure.Timeout : AiProviderFailure.Network, "")).NextStep;
             _retryPurpose = status is CopilotStatus.Timeout or CopilotStatus.Error ? purpose : _retryPurpose;
         });
         RaiseAll();

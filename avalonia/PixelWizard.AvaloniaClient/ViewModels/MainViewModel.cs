@@ -1,4 +1,5 @@
 using System;
+using Avalonia.Threading;
 using System.Reactive;
 using System.Threading.Tasks;
 using ReactiveUI;
@@ -162,6 +163,9 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
 
     // ── Internal state ────────────────────────────────────────────────────────
 
+    /// <summary>The one dismissible panel for connection, screen-permission and AI failures.</summary>
+    public FailurePanelViewModel Failure { get; } = new();
+
     /// <summary>The saved-history switch and clear button (shown on the start screen).</summary>
     public HistorySettingsViewModel History { get; }
 
@@ -199,6 +203,8 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
         };
         DismissOnboardingCommand  = ReactiveCommand.Create(DismissOnboarding);
         History = new HistorySettingsViewModel(_settings);
+        Viewer.Failed += n => Dispatcher.UIThread.Post(() => Failure.Show(n));
+        Host.Failed   += n => Dispatcher.UIThread.Post(() => Failure.Show(n));
 
         ShowOnboarding = !_settings.OnboardingSeen;
     }

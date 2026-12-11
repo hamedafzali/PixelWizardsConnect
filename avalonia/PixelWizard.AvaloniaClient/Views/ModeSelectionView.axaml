@@ -5,11 +5,6 @@
              x:Class="PixelWizard.AvaloniaClient.Views.ModeSelectionView"
              x:DataType="vm:MainViewModel">
     <StackPanel VerticalAlignment="Center" Margin="40,0">
-        <StackPanel.Transitions>
-            <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut"/>
-            </Transitions>
-        </StackPanel.Transitions>
 
         <TextBlock Text="Get started"
                    FontSize="26" FontWeight="Bold"

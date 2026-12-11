@@ -73,6 +73,11 @@
         <!-- ════ Status bar ════ -->
         <views:StatusBar Grid.Row="1" MinHeight="32"/>
 
+        <!-- ════ Failure panel: plain words, what to try, dismiss. Never closes itself. ════ -->
+        <views:FailurePanelView Grid.Row="0" VerticalAlignment="Top" HorizontalAlignment="Center"
+                                Margin="24,24,24,0" MaxWidth="560"
+                                DataContext="{Binding Failure}" IsVisible="{Binding IsVisible}"/>
+
         <!-- ════ First-run onboarding overlay ════ -->
         <views:OnboardingOverlay Grid.Row="0" Grid.RowSpan="2" IsVisible="{Binding ShowOnboarding}"/>
 

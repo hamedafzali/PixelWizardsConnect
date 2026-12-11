@@ -449,7 +449,11 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     {
         if (IsHostRunning) Stop();
         _shell.Status = FriendlyError.Describe(ex);
+        Failed?.Invoke(FailureNotices.LooksLikeCapturePermission(ex) ? FailureNotices.ForCapture() : FailureNotices.ForConnection(ex));
     }
+
+    /// <summary>A failure the person can act on, in plain words. The shell shows it in one dismissible panel.</summary>
+    public event Action<FailureNotice>? Failed;
 
     private Task StartHostListenerAsync(int port)
     {
