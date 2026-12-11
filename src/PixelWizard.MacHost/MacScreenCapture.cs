@@ -20,8 +20,25 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
     private DateTime _lastFull = DateTime.MinValue;
     private readonly uint _displayId;
 
-    public MacScreenCapture(TimeSpan? fullRefreshInterval = null, uint displayId = 0)
+    private readonly ICaptureExclusions _exclusions;
+    private readonly Action<string> _log;
+    private readonly Func<CaptureBackendChoice>? _backendOverride;
+    private readonly object _backendGate = new();
+    private CaptureBackendChoice? _backend;
+
+    /// <param name="exclusions">Windows to leave out of the video (overlay, viewing badge). Defaults to the process-wide registry.</param>
+    /// <param name="log">Receives the one-time backend message and capture problems. Defaults to stderr.</param>
+    public MacScreenCapture(TimeSpan? fullRefreshInterval = null, uint displayId = 0,
+        ICaptureExclusions? exclusions = null, Action<string>? log = null)
+        : this(fullRefreshInterval, displayId, exclusions, log, null) { }
+
+    // Test seam: the backend choice can be injected (availability probe, fake sources).
+    internal MacScreenCapture(TimeSpan? fullRefreshInterval, uint displayId, ICaptureExclusions? exclusions,
+        Action<string>? log, Func<CaptureBackendChoice>? backendOverride)
     {
+        _exclusions = exclusions ?? CaptureExclusionRegistry.Shared;
+        _log = log ?? (m => Console.Error.WriteLine("[MacScreenCapture] " + m));
+        _backendOverride = backendOverride;
         _fullRefreshInterval = fullRefreshInterval ?? TimeSpan.FromSeconds(10);
         _displayId = displayId == 0 ? CGMainDisplayID() : displayId;
 
@@ -33,6 +50,34 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
             Process.Start(new ProcessStartInfo("open",
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
             { UseShellExecute = false });
+        }
+    }
+
+    /// <summary>
+    /// True when the capture leaves the host annotation overlay and viewing badge out of the video
+    /// (ScreenCaptureKit). False means the legacy CoreGraphics fallback is in use and annotations could be
+    /// captured; <see cref="OverlayExclusionStatus"/> says why. The backend is chosen on first use, not at construction.
+    /// </summary>
+    public bool OverlayExclusionActive => Backend.OverlayExclusionActive;
+
+    /// <summary>Human-readable backend and exclusion status, suitable for a log or the session timeline.</summary>
+    public string OverlayExclusionStatus => Backend.Message;
+
+    private CaptureBackendChoice Backend
+    {
+        get
+        {
+            lock (_backendGate)
+            {
+                if (_backend != null) return _backend;
+                _backend = _backendOverride != null
+                    ? _backendOverride()
+                    : CaptureBackendSelector.Select(ScreenCaptureKitProbe.Probe,
+                        () => new ScreenCaptureKitImageSource(_displayId, _exclusions, _log),
+                        () => new CoreGraphicsImageSource(_displayId));
+                _log(_backend.Message);
+                return _backend;
+            }
         }
     }
 
@@ -49,7 +94,8 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
     {
         bool force = forceFullFrame || (DateTime.UtcNow - _lastFull) >= _fullRefreshInterval;
 
-        var cgImage = CGDisplayCreateImage(_displayId);
+        var logical = CGDisplayBounds(_displayId);
+        var cgImage = Backend.Source.Grab((int)logical.Size.Width, (int)logical.Size.Height);
         if (cgImage == IntPtr.Zero) return new List<ScreenDelta>();
 
         try
@@ -119,7 +165,7 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
     public string DisplayId => _displayId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Same CGDisplayCreateImage grab and logical-size convention as the JPEG path (so, like it,
+    /// Same display grab (ScreenCaptureKit, or CoreGraphics as the fallback) and logical-size convention as the JPEG path (so, like it,
     /// no cursor). Size is the logical display size cropped to even; on a Retina display the
     /// physical pixels are scaled straight into the pooled frame buffer (no intermediate bitmap).
     /// </summary>
@@ -130,7 +176,7 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
         int h = RawFrame.EvenFloor((int)bounds.Size.Height);
         if (w <= 0 || h <= 0) return null;
 
-        var cgImage = CGDisplayCreateImage(_displayId);
+        var cgImage = Backend.Source.Grab((int)bounds.Size.Width, (int)bounds.Size.Height);
         if (cgImage == IntPtr.Zero) return null;
         try
         {
@@ -178,7 +224,11 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
     }
 
     public void Reset()   => _detector.Reset();
-    public void Dispose() => _detector.Dispose();
+    public void Dispose()
+    {
+        _detector.Dispose();
+        lock (_backendGate) { _backend?.Source.Dispose(); }
+    }
 
     // ── CoreGraphics ─────────────────────────────────────────────────────────
 

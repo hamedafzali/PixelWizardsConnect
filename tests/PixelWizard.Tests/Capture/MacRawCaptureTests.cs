@@ -19,6 +19,10 @@ public class MacRawCaptureTests
         Skip.IfNot(OperatingSystem.IsMacOS(), "CoreGraphics capture only runs on macOS.");
         Skip.IfNot(MacScreenCapture.HasScreenCaptureAccess(),
             "This process has no Screen Recording permission (CGPreflightScreenCaptureAccess is false).");
+        // The preflight can say yes in a headless or unattributed session that still cannot grab a frame.
+        using var probe = new MacScreenCapture(null, 0, new CaptureExclusionRegistry(), _ => { });
+        using var first = ((IRawScreenCapture)probe).CaptureRaw();
+        Skip.If(first == null, "The capture returned no frame in this session (no display, or no effective Screen Recording permission).");
     }
 
     [SkippableFact]
@@ -58,5 +62,25 @@ public class MacRawCaptureTests
             using var f = ((IRawScreenCapture)cap).CaptureRaw();
             Assert.NotNull(f);
         }
+    }
+
+    [SkippableFact]
+    public void ScreenCaptureKit_IsUsedOnMacOS14Plus_AndSurvivesAnUnresolvableExclusion()
+    {
+        RequireCapturableDisplay();
+        Skip.IfNot(OperatingSystem.IsMacOSVersionAtLeast(14), "ScreenCaptureKit screenshots need macOS 14+.");
+        var exclusions = new CaptureExclusionRegistry();
+        exclusions.Register(new object(), 2_000_000_000); // no such window: must be logged and ignored, not fatal
+        var log = new List<string>();
+        using var cap = new MacScreenCapture(null, 0, exclusions, log.Add);
+        Skip.If(cap.Resolution.Width <= 1, "No display attached.");
+
+        Assert.True(cap.OverlayExclusionActive, cap.OverlayExclusionStatus);
+        using var frame = ((IRawScreenCapture)cap).CaptureRaw();
+        Skip.If(frame == null && log.Exists(m => m.Contains("listed 0 display")),
+            "ScreenCaptureKit lists no displays: this process has no real Screen Recording permission.");
+        Assert.NotNull(frame);
+        Assert.Equal(cap.Resolution.Width & ~1, frame!.Width);
+        Assert.Contains(log, m => m.Contains("could not resolve"));
     }
 }
