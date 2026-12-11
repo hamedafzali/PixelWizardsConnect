@@ -371,6 +371,12 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         }
     }
 
+    private StreamingSettings AdaptedSettings()
+    {
+        var preset = StreamingSettings.FromPresetIndex(HostQualityIndex);
+        return CurrentSession?.AdaptJpegSettings(preset) ?? preset;
+    }
+
     private void SetupHostServices()
     {
         var settings = StreamingSettings.FromPresetIndex(HostQualityIndex);
@@ -379,8 +385,11 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         // JPEG capture stays idle while the H.264 pipeline owns the capture.
         _captureLoop = new CaptureLoop(
             capture,
-            () => StreamingSettings.FromPresetIndex(HostQualityIndex),
+            () => AdaptedSettings(),
             () => CurrentSession is { IsApproved: true, VideoActive: false });
+        // P7.1: the quality ladder can lower the JPEG rate and quality, and asks for a full frame after H.264 -> JPEG.
+        _captureLoop.FollowSettingsInterval = true;
+        _captureLoop.NeedsFullFrame = () => CurrentSession?.TakeFullFrameRequest() == true;
         _captureLoop.DeltaCapturedAsync = async (delta, full) =>
         {
             await CurrentSession!.SendFrameAsync(delta, full);

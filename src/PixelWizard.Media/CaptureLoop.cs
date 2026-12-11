@@ -44,6 +44,18 @@ namespace PixelWizard.Media
         /// so callers (who own the UI/status surface) decide what to show.</summary>
         public event Action<Exception>? CaptureError;
 
+        /// <summary>
+        /// Opt-in (P7.1): when true the timer interval follows the settings' frame rate on every tick, so an
+        /// adaptive quality rung can change the JPEG frame rate while the loop runs. Off keeps the original behavior.
+        /// </summary>
+        public bool FollowSettingsInterval { get; set; }
+
+        /// <summary>
+        /// Opt-in (P7.1): polled on the loop thread before each capture; when it returns true the capture is reset
+        /// so the next frame is a full frame (the viewer has no JPEG base after an H.264 to JPEG switch).
+        /// </summary>
+        public Func<bool>? NeedsFullFrame { get; set; }
+
         public CaptureLoop(IScreenCapture capture, Func<StreamingSettings> settingsProvider, Func<bool> canSend)
         {
             _capture          = capture;
@@ -75,6 +87,12 @@ namespace PixelWizard.Media
             try
             {
                 var settings = _settingsProvider();
+                if (FollowSettingsInterval && _timer is { } t)
+                {
+                    double ms = settings.FrameInterval.TotalMilliseconds;
+                    if (Math.Abs(t.Interval - ms) > 0.5) t.Interval = ms;
+                }
+                if (NeedsFullFrame?.Invoke() == true) _capture.Reset();
                 var deltas   = _capture.Capture(false, settings.JpegQuality);
                 foreach (var delta in deltas)
                 {
