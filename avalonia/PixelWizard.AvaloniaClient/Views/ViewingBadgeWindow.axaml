@@ -14,29 +14,35 @@
         TransparencyLevelHint="Transparent"
         AutomationProperties.Name="Screen is being shared indicator">
 
-    <Border Background="#CC1F1F1F" CornerRadius="10" Padding="14,10">
+    <!-- Opaque, with the reserved session-active border, so it cannot be mistaken for ordinary UI or seen through. -->
+    <Border Background="{StaticResource Brush.Session.Bg}" BorderBrush="{StaticResource Brush.Session.Active}"
+            BorderThickness="3" CornerRadius="10" Padding="16,12">
         <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Ellipse Width="9" Height="9" Fill="#EF4444" VerticalAlignment="Center"/>
+                <Ellipse Width="14" Height="14" Fill="{StaticResource Brush.Session.Active}" VerticalAlignment="Center"/>
                 <TextBlock Text="Screen is being shared"
-                           FontSize="12" FontWeight="SemiBold"
-                           Foreground="White"
+                           FontSize="{StaticResource FontSize.Lg}" FontWeight="Bold"
+                           Foreground="{StaticResource Brush.Session.Text}"
                            VerticalAlignment="Center"/>
             </StackPanel>
+
+            <!-- One click, always visible: ends the sharing at once (DESIGN-SYSTEM 6a). First in the Tab order. -->
+            <Button Classes="Danger CalmLarge" Content="Stop sharing"
+                    HorizontalAlignment="Stretch"
+                    Command="{Binding StopHostCommand}"
+                    AutomationProperties.Name="Stop sharing my screen"/>
 
             <!-- Helper drawing: one-action hide and clear (DESIGN-SYSTEM 6b.2 rule 5). Plain buttons, no global hotkeys. -->
             <StackPanel Spacing="6" IsVisible="{Binding ShowDrawingControls}">
                 <TextBlock Text="Your helper is drawing on your screen"
                            IsVisible="{Binding HelperIsDrawing}"
-                           FontSize="11" Foreground="White"
+                           FontSize="{StaticResource FontSize.Md}" Foreground="{StaticResource Brush.Session.Text}"
                            AutomationProperties.Name="Your helper is drawing on your screen"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="Secondary" Content="{Binding ToggleDrawingsLabel}"
-                            Height="24" FontSize="11" Padding="10,0"
+                    <Button Classes="Secondary Calm" Content="{Binding ToggleDrawingsLabel}"
                             Command="{Binding ToggleDrawingsCommand}"
                             AutomationProperties.Name="{Binding ToggleDrawingsAutomationName}"/>
-                    <Button Classes="Secondary" Content="Clear drawings"
-                            Height="24" FontSize="11" Padding="10,0"
+                    <Button Classes="Secondary Calm" Content="Clear drawings"
                             Command="{Binding ClearDrawingsCommand}"
                             AutomationProperties.Name="Clear all drawings"/>
                 </StackPanel>
@@ -45,10 +51,9 @@
             <!-- Freeze indicator: a small labelled chip in the badge area, never a full-screen overlay. -->
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowFreezeIndicator}">
                 <TextBlock Text="{Binding FreezeIndicatorText}"
-                           FontSize="11" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"
+                           FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Session.Text}" VerticalAlignment="Center"
                            AutomationProperties.Name="{Binding FreezeIndicatorText}"/>
-                <Button Classes="Secondary" Content="Unfreeze"
-                        Height="24" FontSize="11" Padding="10,0"
+                <Button Classes="Secondary Calm" Content="Unfreeze"
                         Command="{Binding UnfreezeCommand}"
                         AutomationProperties.Name="Unfreeze the picture"/>
             </StackPanel>
@@ -58,45 +63,41 @@
             <StackPanel Spacing="6" IsVisible="{Binding Ai.IsOn}"
                         AutomationProperties.Name="AI assistant is on">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Ellipse Width="9" Height="9" Fill="#F59E0B" VerticalAlignment="Center"/>
+                    <Ellipse Width="12" Height="12" Fill="{StaticResource Brush.Warning.Strong}" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding Ai.StatusText}"
-                               FontSize="12" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+                               FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Session.Text}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock Text="{Binding Ai.ScopeText}" FontSize="11" Foreground="White"
+                <TextBlock Text="{Binding Ai.ScopeText}" FontSize="{StaticResource FontSize.Md}" Foreground="{StaticResource Brush.Session.Text}"
                            TextWrapping="Wrap" MaxWidth="280"/>
-                <TextBlock Text="{Binding Ai.SendCountText}" FontSize="11" Foreground="White"
+                <TextBlock Text="{Binding Ai.SendCountText}" FontSize="{StaticResource FontSize.Md}" Foreground="{StaticResource Brush.Session.Text}"
                            AutomationProperties.Name="{Binding Ai.SendCountText}"/>
-                <Button Classes="Secondary" Content="Turn off AI assistant"
-                        Height="24" FontSize="11" Padding="10,0" HorizontalAlignment="Left"
+                <Button Classes="Secondary Calm" Content="Turn off AI assistant" HorizontalAlignment="Left"
                         Command="{Binding Ai.TurnOffCommand}"
                         AutomationProperties.Name="Turn off the AI assistant"/>
             </StackPanel>
 
             <!-- A summary the helper chose to share: a notice first, the text only after the host presses Open. -->
             <StackPanel Spacing="6" IsVisible="{Binding Ai.HasSummaryNotice}">
-                <TextBlock Text="{Binding Ai.SummaryNoticeText}" FontSize="11" Foreground="White"
+                <TextBlock Text="{Binding Ai.SummaryNoticeText}" FontSize="{StaticResource FontSize.Md}" Foreground="{StaticResource Brush.Session.Text}"
                            TextWrapping="Wrap" MaxWidth="280"
                            AutomationProperties.Name="{Binding Ai.SummaryNoticeText}"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="Secondary" Content="Open"
-                            Height="24" FontSize="11" Padding="10,0"
+                    <Button Classes="Secondary Calm" Content="Open"
                             Command="{Binding Ai.OpenSummaryCommand}"
                             AutomationProperties.Name="Open the AI-generated summary"/>
-                    <Button Classes="Secondary" Content="Dismiss"
-                            Height="24" FontSize="11" Padding="10,0"
+                    <Button Classes="Secondary Calm" Content="Dismiss"
                             Command="{Binding Ai.DismissSummaryCommand}"
                             AutomationProperties.Name="Dismiss the AI-generated summary"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Spacing="6" IsVisible="{Binding Ai.IsSummaryOpen}"
                         AutomationProperties.Name="{Binding Ai.SummaryAutomationName}">
-                <TextBlock Text="{Binding Ai.SummaryLabel}" FontSize="11" FontWeight="SemiBold" Foreground="#FCD34D"/>
+                <TextBlock Text="{Binding Ai.SummaryLabel}" FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning.Strong}"/>
                 <ScrollViewer MaxHeight="160" MaxWidth="300" VerticalScrollBarVisibility="Auto">
-                    <TextBlock Text="{Binding Ai.SummaryText}" FontSize="12" Foreground="White" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Ai.SummaryText}" FontSize="{StaticResource FontSize.Md}" Foreground="{StaticResource Brush.Session.Text}" TextWrapping="Wrap"
                                IsTabStop="True" Focusable="True"/>
                 </ScrollViewer>
-                <Button Classes="Secondary" Content="Dismiss"
-                        Height="24" FontSize="11" Padding="10,0" HorizontalAlignment="Left"
+                <Button Classes="Secondary Calm" Content="Dismiss" HorizontalAlignment="Left"
                         Command="{Binding Ai.DismissSummaryCommand}"
                         AutomationProperties.Name="Close the AI-generated summary"/>
             </StackPanel>

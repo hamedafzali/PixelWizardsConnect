@@ -23,7 +23,7 @@
                            Foreground="{StaticResource Brush.Text.Primary}"
                            AutomationProperties.Name="AI assistant request"/>
                 <TextBlock Text="{Binding Heading}"
-                           FontSize="14"
+                           FontSize="{StaticResource FontSize.Md}"
                            Foreground="{StaticResource Brush.Text.Muted}"/>
             </StackPanel>
 
@@ -32,51 +32,51 @@
                     BorderBrush="{StaticResource Brush.Border}"
                     BorderThickness="1" CornerRadius="8" Padding="14,12">
                 <TextBlock Text="{Binding ProviderLine}"
-                           FontSize="14" FontWeight="Medium" TextWrapping="Wrap"
+                           FontSize="{StaticResource FontSize.Md}" FontWeight="Medium" TextWrapping="Wrap"
                            Foreground="{StaticResource Brush.Text.Primary}"
                            AutomationProperties.Name="{Binding ProviderLine}"/>
             </Border>
 
-            <TextBlock Text="{Binding ScopesIntro}" FontSize="14" TextWrapping="Wrap"
+            <TextBlock Text="{Binding ScopesIntro}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap"
                        Foreground="{StaticResource Brush.Text.Primary}"/>
 
-            <CheckBox x:Name="TimelineBox"
+            <CheckBox x:Name="TimelineBox" MinHeight="44"
                       IsVisible="{Binding TimelineRequested}"
                       IsChecked="{Binding TimelineChecked, Mode=TwoWay}"
                       AutomationProperties.Name="{Binding TimelineText}">
-                <TextBlock Text="{Binding TimelineText}" FontSize="14" TextWrapping="Wrap" MaxWidth="400"/>
+                <TextBlock Text="{Binding TimelineText}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap" MaxWidth="400"/>
             </CheckBox>
 
             <StackPanel IsVisible="{Binding ScreenTextRequested}" Spacing="2">
                 <CheckBox IsEnabled="False" IsChecked="False"
                           AutomationProperties.Name="{Binding ScreenTextText}">
-                    <TextBlock Text="{Binding ScreenTextText}" FontSize="14" TextWrapping="Wrap" MaxWidth="400"/>
+                    <TextBlock Text="{Binding ScreenTextText}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap" MaxWidth="400"/>
                 </CheckBox>
-                <TextBlock Text="{Binding ScreenTextUnavailable}" FontSize="13" Margin="28,0,0,0"
+                <TextBlock Text="{Binding ScreenTextUnavailable}" FontSize="{StaticResource FontSize.Md}" Margin="28,0,0,0"
                            Foreground="{StaticResource Brush.Text.Muted}"/>
             </StackPanel>
 
             <StackPanel Spacing="4">
-                <TextBlock Text="{Binding NeverSentPictures}" FontSize="14" TextWrapping="Wrap"
+                <TextBlock Text="{Binding NeverSentPictures}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap"
                            Foreground="{StaticResource Brush.Text.Primary}"/>
-                <TextBlock Text="{Binding NeverSentInput}" FontSize="14" TextWrapping="Wrap"
+                <TextBlock Text="{Binding NeverSentInput}" FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap"
                            Foreground="{StaticResource Brush.Text.Primary}"/>
             </StackPanel>
 
             <Grid ColumnDefinitions="*,12,*" Margin="0,6,0,0">
                 <Button x:Name="DenyButton" Grid.Column="0"
-                        Classes="Secondary"
+                        Classes="Primary CalmLarge"
                         Content="Don't allow"
                         IsDefault="True"
-                        Height="42" FontSize="14"
+                        FontSize="{StaticResource FontSize.Lg}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="OnDeny"
                         AutomationProperties.Name="Don't allow the AI assistant"/>
                 <Button Grid.Column="2"
-                        Classes="Primary"
+                        Classes="Secondary CalmLarge"
                         Content="Allow"
                         IsEnabled="{Binding CanAllow}"
-                        Height="42" FontSize="14"
+                        FontSize="{StaticResource FontSize.Lg}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         Click="OnAllow"
                         AutomationProperties.Name="Allow the AI assistant"/>

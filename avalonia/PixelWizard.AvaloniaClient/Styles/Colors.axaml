@@ -62,6 +62,11 @@
     <SolidColorBrush x:Key="Brush.Chat.Input.Border"   Color="#334155"/>
     <SolidColorBrush x:Key="Brush.Overlay.Scrim"       Color="#CC0F172A"/>
 
+    <!-- Session-active: the viewing badge only (DESIGN-SYSTEM 3, 7). Not used for status or errors. -->
+    <SolidColorBrush x:Key="Brush.Session.Active"      Color="#EF4444"/>
+    <SolidColorBrush x:Key="Brush.Session.Bg"          Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="Brush.Session.Text"        Color="#FFFFFF"/>
+
     <BoxShadows x:Key="Shadow.Card">0 0 0 1 #E5E7EB, 0 4 16 0 #18000000</BoxShadows>
     <BoxShadows x:Key="Shadow.Dialog">0 8 32 0 #40000000</BoxShadows>
 

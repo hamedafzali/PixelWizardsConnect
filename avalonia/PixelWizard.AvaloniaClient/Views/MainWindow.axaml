@@ -11,7 +11,7 @@
         FontFamily="{StaticResource Font.Sans}"
         x:DataType="vm:MainViewModel">
 
-    <Grid RowDefinitions="*,32">
+    <Grid RowDefinitions="*,Auto">
 
         <!-- ════ Main layout ════ -->
         <Grid Grid.Row="0" Margin="16" ColumnDefinitions="Auto,*">
@@ -71,7 +71,7 @@
         </Grid>
 
         <!-- ════ Status bar ════ -->
-        <views:StatusBar Grid.Row="1"/>
+        <views:StatusBar Grid.Row="1" MinHeight="32"/>
 
         <!-- ════ First-run onboarding overlay ════ -->
         <views:OnboardingOverlay Grid.Row="0" Grid.RowSpan="2" IsVisible="{Binding ShowOnboarding}"/>

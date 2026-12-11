@@ -2,87 +2,111 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PixelWizard.AvaloniaClient.Views.ConsentDialog"
         Title="Incoming Connection"
-        Width="400" Height="240"
+        Width="480" SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         Topmost="True"
         Background="{StaticResource Brush.App.Bg}"
         ShowInTaskbar="False"
-        AutomationProperties.Name="Screen is being shared indicator">
+        AutomationProperties.Name="Someone wants to see your screen">
 
+    <!-- Calm Helper safety dialog (DESIGN-SYSTEM 6a, 7). Deny is the default button and has the focus when this
+         opens, so Enter denies. Escape and the close button deny. There is no "remember" option and nothing times
+         out into acceptance. Deny is also the visually strongest button: friction on Allow is the feature. -->
     <Border Background="{StaticResource Brush.Surface}"
             CornerRadius="12"
             BoxShadow="0 4 24 0 #28000000"
             Margin="0">
-        <Grid Margin="28" RowDefinitions="Auto,*,Auto">
+        <StackPanel Margin="28" Spacing="16">
 
             <!-- Icon + title -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
-                <Border Width="42" Height="42"
-                        Background="#EFF6FF"
-                        CornerRadius="10"
-                        Margin="0,0,14,0">
-                    <Path Width="20" Height="20" Stretch="Uniform"
-                          StrokeThickness="1.5" Stroke="#2563EB" Fill="Transparent"
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Width="48" Height="48"
+                        Background="{StaticResource Brush.Info.Bg}"
+                        CornerRadius="10">
+                    <Path Width="24" Height="24" Stretch="Uniform"
+                          StrokeThickness="1.5" Stroke="{StaticResource Brush.Primary}" Fill="Transparent"
                           Data="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25A2.25 2.25 0 0 1 5.25 3h13.5A2.25 2.25 0 0 1 21 5.25z"
                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Incoming Connection"
-                               FontSize="16" FontWeight="SemiBold"
+                    <TextBlock Text="Someone wants to see your screen"
+                               FontSize="{StaticResource FontSize.Lg}" FontWeight="SemiBold"
+                               TextWrapping="Wrap" MaxWidth="360"
                                Foreground="{StaticResource Brush.Text.Primary}"/>
-                    <TextBlock Text="Someone wants to view this screen"
-                               FontSize="12"
+                    <TextBlock Text="They cannot see anything until you say yes."
+                               FontSize="{StaticResource FontSize.Md}"
                                Foreground="{StaticResource Brush.Text.Muted}"
                                Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
 
+            <!-- Scam warning: icon and words, never colour alone -->
+            <Border x:Name="ScamWarning"
+                    Background="{StaticResource Brush.Warning.Bg}"
+                    BorderBrush="{StaticResource Brush.Warning.Strong}"
+                    BorderThickness="2" CornerRadius="8" Padding="14,12"
+                    AutomationProperties.Name="Warning about scams">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Path Width="24" Height="24" Stretch="Uniform" VerticalAlignment="Top"
+                          StrokeThickness="1.5" Stroke="{StaticResource Brush.Warning.Text}" Fill="Transparent"
+                          Data="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Be careful: this could be a scam"
+                                   FontSize="{StaticResource FontSize.Md}" FontWeight="Bold"
+                                   Foreground="{StaticResource Brush.Warning.Text}"/>
+                        <TextBlock x:Name="ScamText"
+                                   Text="Only choose Allow if you asked for help and you know who this is. If someone phoned or messaged you first, choose Deny, even if they say they are from your bank, a tech company or the police."
+                                   FontSize="{StaticResource FontSize.Md}" TextWrapping="Wrap" MaxWidth="340"
+                                   Foreground="{StaticResource Brush.Warning.Text}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Detail box -->
-            <Border Grid.Row="1"
-                    Background="{StaticResource Brush.Surface.Input}"
+            <Border Background="{StaticResource Brush.Surface.Input}"
                     BorderBrush="{StaticResource Brush.Border}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="14,12">
                 <StackPanel Spacing="4">
-                    <Grid ColumnDefinitions="60,*">
+                    <Grid ColumnDefinitions="64,*">
                         <TextBlock Grid.Column="0" Text="Time"
-                                   FontSize="13"
+                                   FontSize="{StaticResource FontSize.Md}"
                                    Foreground="{StaticResource Brush.Text.Muted}"/>
                         <TextBlock Grid.Column="1" x:Name="TimeText"
-                                   FontSize="13" FontWeight="Medium"
+                                   FontSize="{StaticResource FontSize.Md}" FontWeight="Medium"
                                    Foreground="{StaticResource Brush.Text.Primary}"/>
                     </Grid>
-                    <Grid ColumnDefinitions="60,*">
+                    <Grid ColumnDefinitions="64,*">
                         <TextBlock Grid.Column="0" Text="From"
-                                   FontSize="13"
+                                   FontSize="{StaticResource FontSize.Md}"
                                    Foreground="{StaticResource Brush.Text.Muted}"/>
                         <TextBlock Grid.Column="1" x:Name="EndpointText"
-                                   FontSize="13" FontWeight="Medium"
+                                   FontSize="{StaticResource FontSize.Md}" FontWeight="Medium"
+                                   TextWrapping="Wrap"
                                    Foreground="{StaticResource Brush.Text.Primary}"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- Buttons -->
-            <Grid Grid.Row="2" ColumnDefinitions="*,12,*" Margin="0,16,0,0">
-                <Button Grid.Column="0"
-                        Classes="Secondary"
+            <!-- Buttons: Deny first in Tab order, default, focused, strongest -->
+            <Grid ColumnDefinitions="*,12,*">
+                <Button x:Name="DenyButton" Grid.Column="0"
+                        Classes="Primary CalmLarge"
                         Content="Deny"
-                        Height="40"
+                        IsDefault="True"
                         HorizontalAlignment="Stretch"
                         Click="OnDeny"
                         AutomationProperties.Name="Deny incoming connection"/>
-                <Button Grid.Column="2"
-                        Classes="Primary"
+                <Button x:Name="AllowButton" Grid.Column="2"
+                        Classes="Secondary CalmLarge"
                         Content="Allow"
-                        Height="40"
                         HorizontalAlignment="Stretch"
                         Click="OnAllow"
                         AutomationProperties.Name="Allow incoming connection"/>
             </Grid>
 
-        </Grid>
+        </StackPanel>
     </Border>
 </Window>

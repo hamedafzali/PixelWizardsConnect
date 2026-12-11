@@ -5,21 +5,20 @@
              x:DataType="vm:MainViewModel">
     <Border Background="{StaticResource Brush.Surface}"
             BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0">
-        <DockPanel Margin="24,0" VerticalAlignment="Center">
+        <DockPanel Margin="24,4" VerticalAlignment="Center">
             <!-- Stop Hosting button — persistent, right side -->
-            <Button DockPanel.Dock="Right" Classes="Danger" Content="Stop hosting"
-                    Height="24" FontSize="11" Padding="12,0"
+            <Button DockPanel.Dock="Right" Classes="Danger Calm" Content="Stop sharing"
                     IsVisible="{Binding Host.IsHostRunning}"
                     Command="{Binding Host.StopHostCommand}"
-                    AutomationProperties.Name="Stop hosting session"
+                    AutomationProperties.Name="Stop sharing my screen"
                     Margin="0,0,0,0"/>
-            <Button DockPanel.Dock="Right" Classes="Secondary" Content="Clear drawings"
-                    Height="24" FontSize="11" Padding="12,0" Margin="0,0,8,0"
+            <Button DockPanel.Dock="Right" Classes="Secondary Calm" Content="Clear drawings"
+                    Margin="0,0,8,0"
                     IsVisible="{Binding Host.ShowDrawingControls}"
                     Command="{Binding Host.ClearDrawingsCommand}"
                     AutomationProperties.Name="Clear all drawings"/>
-            <Button DockPanel.Dock="Right" Classes="Secondary" Content="{Binding Host.ToggleDrawingsLabel}"
-                    Height="24" FontSize="11" Padding="12,0" Margin="0,0,8,0"
+            <Button DockPanel.Dock="Right" Classes="Secondary Calm" Content="{Binding Host.ToggleDrawingsLabel}"
+                    Margin="0,0,8,0"
                     IsVisible="{Binding Host.ShowDrawingControls}"
                     Command="{Binding Host.ToggleDrawingsCommand}"
                     AutomationProperties.Name="{Binding Host.ToggleDrawingsAutomationName}"/>

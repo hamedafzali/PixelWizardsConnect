@@ -110,10 +110,28 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     public string HostConnectionCode { get => _hostConnectionCode; set => this.RaiseAndSetIfChanged(ref _hostConnectionCode, value); }
 
     private string _hostStatus = "Not started";
-    public string HostStatus { get => _hostStatus; set => this.RaiseAndSetIfChanged(ref _hostStatus, value); }
+    public string HostStatus
+    {
+        get => _hostStatus;
+        set { this.RaiseAndSetIfChanged(ref _hostStatus, value); RaisePlainStatus(); }
+    }
 
     private bool _isHostRunning;
-    public bool IsHostRunning { get => _isHostRunning; set => this.RaiseAndSetIfChanged(ref _isHostRunning, value); }
+    public bool IsHostRunning
+    {
+        get => _isHostRunning;
+        set { this.RaiseAndSetIfChanged(ref _isHostRunning, value); RaisePlainStatus(); }
+    }
+
+    /// <summary>The status in plain words for the Calm Helper surfaces. The technical HostStatus stays for logs and tests.</summary>
+    public string PlainStatus => HostWording.Plain(_hostStatus, _isHostRunning);
+    public bool IsSharingNow => HostWording.IsSharing(_hostStatus, _isHostRunning);
+
+    private void RaisePlainStatus()
+    {
+        this.RaisePropertyChanged(nameof(PlainStatus));
+        this.RaisePropertyChanged(nameof(IsSharingNow));
+    }
 
     private bool _showCodeCard;
     public bool ShowCodeCard { get => _showCodeCard; set => this.RaiseAndSetIfChanged(ref _showCodeCard, value); }
