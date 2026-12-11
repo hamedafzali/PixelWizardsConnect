@@ -118,7 +118,7 @@ namespace PixelWizard.Transport.WebRtc
             Finish(sendBye: true, failureMessage: null);
         }
 
-        public void Dispose() => Finish(sendBye: false, failureMessage: null);
+        public void Dispose() => Finish(sendBye: _everConnected, failureMessage: null);
 
         // ── wiring ───────────────────────────────────────────────────────────────
 

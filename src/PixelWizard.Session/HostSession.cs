@@ -97,8 +97,10 @@ public sealed partial class HostSession : IDisposable
             _collab.Reset();
             _ai.Reset();
             LogInfo(SessionEventKind.Connected, "Viewer transport connected", SessionEventSource.System);
+            NoteConnectedAfterLinkLoss();
             Connected?.Invoke();
         };
+        WireRecovery();
         _transport.Disconnected += () =>
         {
             StopQuality();
@@ -115,6 +117,59 @@ public sealed partial class HostSession : IDisposable
     }
 
     public bool IsConnected => _transport.IsConnected;
+
+    // ── Mid-session recovery (P7.2). A recovered link is a NEW transport: Connected (above) resets approval exactly as
+    // for a first connection, and Approve() is required again. Nothing here ever approves. ──
+
+    private bool _linkLossPending;
+
+    /// <summary>True from link loss until the transport reconnects or gives up. Nothing is sent, accepted or captured meanwhile.</summary>
+    public bool IsRecovering => _transport is IRecoverableTransport { IsRecovering: true };
+
+    /// <summary>True when the current transport is a rebuilt one (the viewer's link dropped and came back); for the consent text only.</summary>
+    public bool ReconnectedAfterLinkLoss { get; private set; }
+
+    /// <summary>The link was lost and recovery began: capture/encode, input, collaboration and AI are already stopped.</summary>
+    public event Action? LinkLost;
+
+    /// <summary>Recovery ended without a link; the argument is a plain message for the user. <see cref="Disconnected"/> follows.</summary>
+    public event Action<string>? RecoveryFailed;
+
+    private void WireRecovery()
+    {
+        if (_transport is not IRecoverableTransport rec) return;
+        rec.LinkLost += reason =>
+        {
+            // Pause everything now. Approval is dropped too, so a stray late message cannot be treated as approved input;
+            // the next Connected resets it again and the host must approve the new link.
+            _approved = false;
+            _helloComplete = false;
+            _handshakeComplete = false;
+            StopVideo();
+            _collab.Reset();
+            _ai.Reset();
+            _linkLossPending = true;
+            Log(SessionEventSource.System, SessionEventKind.LinkLost, SessionEventSeverity.Warning,
+                SessionEventSensitivity.Public, "Link lost", new Dictionary<string, string> { ["reason"] = reason });
+            LogInfo(SessionEventKind.RecoveryStarted, "Recovery started", SessionEventSource.System);
+            LinkLost?.Invoke();
+        };
+        rec.RecoveryFailed += message =>
+        {
+            _linkLossPending = false;
+            Log(SessionEventSource.System, SessionEventKind.RecoveryFailed, SessionEventSeverity.Warning,
+                SessionEventSensitivity.Public, "Recovery failed; the session ends");
+            RecoveryFailed?.Invoke(message);
+        };
+    }
+
+    private void NoteConnectedAfterLinkLoss()
+    {
+        ReconnectedAfterLinkLoss = _linkLossPending;
+        if (!_linkLossPending) return;
+        _linkLossPending = false;
+        LogInfo(SessionEventKind.Recovered, "Link recovered; awaiting host approval", SessionEventSource.System);
+    }
 
     /// <summary>True once the host approved this viewer and the connection is still up.</summary>
     public bool IsApproved => _approved && _transport.IsConnected;

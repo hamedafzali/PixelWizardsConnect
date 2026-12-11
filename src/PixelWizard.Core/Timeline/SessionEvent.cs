@@ -49,6 +49,14 @@ public enum SessionEventKind
     AiMessageRejected,
     /// <summary>The adaptive quality ladder moved the host to another rung (old rung, new rung, direction, reason). Never starts or stops the session.</summary>
     QualityChanged,
+    /// <summary>The link failed mid-session (network change). Media, input and AI stop; recovery may follow (P7.2).</summary>
+    LinkLost,
+    /// <summary>The transport began rebuilding the link inside its recovery window.</summary>
+    RecoveryStarted,
+    /// <summary>A rebuilt link is up. On the host it is a new transport: nothing flows until the host approves again.</summary>
+    Recovered,
+    /// <summary>Recovery ended without a link (window expired or rejoin rejected); the session ends.</summary>
+    RecoveryFailed,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>

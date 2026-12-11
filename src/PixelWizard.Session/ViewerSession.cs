@@ -93,8 +93,10 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
         _transport.Connected += () =>
         {
             LogInfo(SessionEventKind.Connected, "Connected to host", SessionEventSource.System);
+            NoteConnectedAfterLinkLoss();
             Connected?.Invoke();
         };
+        WireRecovery();
         _transport.Disconnected += () =>
         {
             HelloUnansweredAtDisconnect = _awaitingHelloResponse;
@@ -114,6 +116,51 @@ public sealed class ViewerSession : IDisposable, PixelWizard.Core.Ai.IAiContextS
     }
 
     public bool IsConnected => _transport.IsConnected;
+
+    // ── Mid-session recovery (P7.2). The rebuilt link is a new transport: Connected redoes Hello and the host approves again. ──
+
+    private bool _linkLossPending;
+
+    /// <summary>True from link loss until the transport reconnects or gives up. Nothing is sent meanwhile.</summary>
+    public bool IsRecovering => _transport is IRecoverableTransport { IsRecovering: true };
+
+    /// <summary>The link was lost and recovery began; the host will have to approve again once it is back.</summary>
+    public event Action? LinkLost;
+
+    /// <summary>Recovery ended without a link; the argument is a plain message for the user. <see cref="Disconnected"/> follows.</summary>
+    public event Action<string>? RecoveryFailed;
+
+    private void WireRecovery()
+    {
+        if (_transport is not IRecoverableTransport rec) return;
+        rec.LinkLost += reason =>
+        {
+            _awaitingHelloResponse = false;
+            _awaitingApproval = false;
+            _peerHello = null;
+            _collab.Reset();
+            _ai.Reset();
+            _linkLossPending = true;
+            Log(SessionEventSource.System, SessionEventKind.LinkLost, SessionEventSeverity.Warning,
+                SessionEventSensitivity.Public, "Link lost", new Dictionary<string, string> { ["reason"] = reason });
+            LogInfo(SessionEventKind.RecoveryStarted, "Recovery started", SessionEventSource.System);
+            LinkLost?.Invoke();
+        };
+        rec.RecoveryFailed += message =>
+        {
+            _linkLossPending = false;
+            Log(SessionEventSource.System, SessionEventKind.RecoveryFailed, SessionEventSeverity.Warning,
+                SessionEventSensitivity.Public, "Recovery failed; the session ends");
+            RecoveryFailed?.Invoke(message);
+        };
+    }
+
+    private void NoteConnectedAfterLinkLoss()
+    {
+        if (!_linkLossPending) return;
+        _linkLossPending = false;
+        LogInfo(SessionEventKind.Recovered, "Link recovered; awaiting host approval", SessionEventSource.System);
+    }
 
     /// <summary>The transport's video track, or null when it has none (TCP). The H.264 receiver attaches to this.</summary>
     public IVideoTrackTransport? VideoTrack => _transport as IVideoTrackTransport;
