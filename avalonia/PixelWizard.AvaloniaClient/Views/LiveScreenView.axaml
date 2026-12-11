@@ -4,7 +4,7 @@
              xmlns:views="using:PixelWizard.AvaloniaClient.Views"
              x:Class="PixelWizard.AvaloniaClient.Views.LiveScreenView"
              x:DataType="vm:ViewerViewModel">
-    <Grid RowDefinitions="48,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Grid.Transitions>
             <Transitions>
                 <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
@@ -13,7 +13,7 @@
 
         <!-- Toolbar -->
         <Border Grid.Row="0" Background="{StaticResource Brush.Toolbar.Bg}"
-                CornerRadius="12,12,0,0" Padding="16,0">
+                CornerRadius="12,12,0,0" Padding="12,4" MinHeight="44">
             <DockPanel VerticalAlignment="Center">
                 <!-- Left: live indicator + stats -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Spacing="16">
@@ -55,9 +55,29 @@
                             ToolTip.Tip="Open the remote screen in its own window"
                             AutomationProperties.Name="Open remote screen in its own window"/>
 
+                    <!-- Pro Workbench: freeze, bookmark, timeline, shortcut sheet. Existing session commands only. -->
+                    <Button Classes="Toolbar" Content="{Binding FreezeLabel}"
+                            Command="{Binding ToggleFreezeCommand}"
+                            ToolTip.Tip="Freeze or unfreeze the shared frame (F)"
+                            AutomationProperties.Name="Freeze or unfreeze the shared frame"
+                            AutomationProperties.AccessKey="F"/>
+                    <Button Classes="Toolbar" Content="Bookmark"
+                            Command="{Binding AddBookmarkCommand}"
+                            ToolTip.Tip="Add a bookmark to the timeline (B)"
+                            AutomationProperties.Name="Add a bookmark to the timeline"
+                            AutomationProperties.AccessKey="B"/>
+                    <Button Classes="Toolbar" Content="Timeline"
+                            Command="{Binding ToggleTimelineCommand}"
+                            ToolTip.Tip="Show or hide the session timeline"
+                            AutomationProperties.Name="Show or hide the session timeline"/>
+                    <Button x:Name="ShortcutsButton" Classes="Toolbar" Content="?"
+                            Command="{Binding ToggleShortcutSheetCommand}"
+                            ToolTip.Tip="Keyboard shortcuts (?)"
+                            AutomationProperties.Name="Show keyboard shortcuts"/>
+
                     <!-- Feature 9: Quality preset ComboBox -->
                     <ComboBox SelectedIndex="{Binding ViewerQualityIndex}"
-                              Height="28" FontSize="11"
+                              Height="32" FontSize="12"
                               Foreground="{StaticResource Brush.Toolbar.Text}" Background="{StaticResource Brush.Toolbar.Surface}"
                               Width="84"
                               VerticalAlignment="Center"
@@ -100,7 +120,7 @@
 
                     <!-- Zoom ComboBox -->
                     <ComboBox SelectedIndex="{Binding ZoomPresetIndex}"
-                              Height="28" Width="76" FontSize="11"
+                              Height="32" Width="76" FontSize="12"
                               Foreground="{StaticResource Brush.Toolbar.Text}" Background="{StaticResource Brush.Toolbar.Surface}"
                               VerticalAlignment="Center"
                               ToolTip.Tip="Zoom level"
@@ -115,20 +135,20 @@
 
                     <!-- Zoom In -->
                     <Button Classes="Toolbar" Content="+"
-                            Command="{Binding ZoomInCommand}" Width="28"
+                            Command="{Binding ZoomInCommand}" Width="32"
                             ToolTip.Tip="Zoom in"
                             AutomationProperties.Name="Zoom in"/>
 
                     <!-- Zoom Out -->
                     <Button Classes="Toolbar" Content="−"
-                            Command="{Binding ZoomOutCommand}" Width="28"
+                            Command="{Binding ZoomOutCommand}" Width="32"
                             ToolTip.Tip="Zoom out"
                             AutomationProperties.Name="Zoom out"/>
 
                     <!-- Disconnect -->
                     <Button Classes="Danger" Content="Disconnect"
                             Command="{Binding DisconnectCommand}"
-                            Height="28" FontSize="11" Padding="10,0"
+                            Height="32" FontSize="12" Padding="10,0"
                             ToolTip.Tip="End session and disconnect"
                             AutomationProperties.Name="Disconnect from session"/>
                 </StackPanel>
@@ -153,7 +173,7 @@
         </Border>
 
         <!-- Screen area, with the expert's AI panel docked at the right when it is opened -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
         <Grid Grid.Column="0">
             <!-- Fit mode -->
             <Border IsVisible="{Binding IsFitMode}" Background="{StaticResource Brush.Screen.Bg}">
@@ -202,10 +222,48 @@
                        PointerExited="OnScreenPointerExited"/>
             </ScrollViewer>
         </Grid>
-        <views:CopilotPanelView Grid.Column="1" Width="340"
+        <!-- Side drawers: collapsed by default and capped, so the remote screen wins the space. -->
+        <views:TimelinePaneView Grid.Column="1" Width="280"
+                                DataContext="{Binding Timeline}"
+                                IsVisible="{Binding IsOpen}"/>
+        <views:CopilotPanelView Grid.Column="2" Width="300"
                                 DataContext="{Binding Ai}"
                                 IsVisible="{Binding IsOpen}"/>
         </Grid>
+
+        <!-- Shortcut sheet -->
+        <Border Grid.Row="2" x:Name="ShortcutSheet"
+                IsVisible="{Binding ShortcutSheetOpen}"
+                Background="{StaticResource Brush.Surface}" BorderBrush="{StaticResource Brush.Border}"
+                BorderThickness="1" CornerRadius="8" Padding="16"
+                HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"
+                AutomationProperties.Name="Keyboard shortcuts">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Keyboard shortcuts" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                <ItemsControl ItemsSource="{x:Static vm:ViewerShortcuts.Sheet}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ShortcutRow">
+                            <Grid ColumnDefinitions="40,*" Margin="0,2">
+                                <Border Background="{StaticResource Brush.Surface.Input}" BorderBrush="{StaticResource Brush.Border}"
+                                        BorderThickness="1" CornerRadius="4" Width="28" Height="24" HorizontalAlignment="Left">
+                                    <TextBlock Text="{Binding Keys}" FontSize="13"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{StaticResource Brush.Text.Primary}"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{Binding Action}" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{x:Static vm:ViewerShortcuts.Note}" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.Text.Muted}"/>
+                <Button Classes="Secondary" Content="Close" Command="{Binding ToggleShortcutSheetCommand}"
+                        HorizontalAlignment="Left" MinHeight="32"
+                        AutomationProperties.Name="Close the shortcut list"/>
+            </StackPanel>
+        </Border>
 
         <!-- Feature 4: Chat panel (overlay at bottom) -->
         <Border Grid.Row="2"

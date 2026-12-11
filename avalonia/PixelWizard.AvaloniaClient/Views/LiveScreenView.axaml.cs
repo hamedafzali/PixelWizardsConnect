@@ -91,7 +91,15 @@ public partial class LiveScreenView : UserControl
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         var vm = VM;
-        if (vm?.KeyboardActive != true) return;
+        if (vm == null) return;
+        // Pro Workbench shortcuts: never while a text box has focus, never while keys go to the host.
+        bool textFocused = _keyboardSource?.FocusManager?.GetFocusedElement() is TextBox;
+        if (vm.Shortcuts.TryHandle(e.Key, e.KeyModifiers, textFocused, vm.KeyboardActive))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!vm.KeyboardActive) return;
         int vk = KeyMapper.ToVirtualKey(e.Key);
         if (vk == 0) return;
         e.Handled = true;

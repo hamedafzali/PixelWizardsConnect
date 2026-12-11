@@ -80,6 +80,19 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         });
         ScanNetworkCommand    = ReactiveCommand.Create(ToggleScan);
 
+        // Pro Workbench: only commands the session already has (freeze, shared marker). No remote actions are invented.
+        var connected = this.WhenAnyValue(x => x.IsConnected);
+        ToggleFreezeCommand   = ReactiveCommand.CreateFromTask(ToggleFreeze, connected);
+        AddBookmarkCommand    = ReactiveCommand.CreateFromTask(AddBookmark, connected);
+        ToggleErrorsOnlyCommand   = ReactiveCommand.Create(Timeline.ToggleErrorsOnly);
+        ToggleTimelineCommand     = ReactiveCommand.Create(Timeline.Toggle);
+        ToggleShortcutSheetCommand = ReactiveCommand.Create(() => { ShortcutSheetOpen = !ShortcutSheetOpen; });
+        Shortcuts = new ViewerShortcutRouter(
+            () => { if (IsConnected) ToggleFreezeCommand.Execute().Subscribe(_ => { }, _ => { }); },
+            () => { if (IsConnected) AddBookmarkCommand.Execute().Subscribe(_ => { }, _ => { }); },
+            Timeline.ToggleErrorsOnly,
+            () => ShortcutSheetOpen = !ShortcutSheetOpen);
+
         // The AI copilot panel. Its only door to this computer is the local clipboard write.
         Ai = new CopilotPanelViewModel(_settings, text => _shell.WriteClipboard(text));
 
@@ -92,6 +105,47 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
     /// <summary>The expert's AI copilot panel (off until enabled; never part of the host's UI).</summary>
     public CopilotPanelViewModel Ai { get; }
+
+    // ── Pro Workbench: timeline, freeze, bookmark, shortcuts ──────────────────
+
+    /// <summary>The read-only timeline and bookmarks pane (this viewer's own timeline).</summary>
+    public TimelinePaneViewModel Timeline { get; } = new();
+
+    public ReactiveCommand<Unit, Unit> ToggleFreezeCommand { get; }
+    public ReactiveCommand<Unit, Unit> AddBookmarkCommand { get; }
+    public ReactiveCommand<Unit, Unit> ToggleErrorsOnlyCommand { get; }
+    public ReactiveCommand<Unit, Unit> ToggleTimelineCommand { get; }
+    public ReactiveCommand<Unit, Unit> ToggleShortcutSheetCommand { get; }
+
+    /// <summary>Single-key shortcuts. The view calls this; it never fires while a text box has focus or keys go to the host.</summary>
+    public ViewerShortcutRouter Shortcuts { get; }
+
+    private bool _isFrozen;
+    public bool IsFrozen
+    {
+        get => _isFrozen;
+        private set { this.RaiseAndSetIfChanged(ref _isFrozen, value); this.RaisePropertyChanged(nameof(FreezeLabel)); }
+    }
+    public string FreezeLabel => IsFrozen ? "Unfreeze" : "Freeze";
+
+    private bool _shortcutSheetOpen;
+    public bool ShortcutSheetOpen { get => _shortcutSheetOpen; set => this.RaiseAndSetIfChanged(ref _shortcutSheetOpen, value); }
+
+    private async Task ToggleFreeze()
+    {
+        if (_session is not { IsConnected: true } s) return;
+        var result = await s.SetFreezeAsync(!s.Freeze.IsFrozen);
+        if (result != PixelWizard.Core.Collaboration.ApplyResult.Applied)
+            _ui.Post(() => _shell.Status = "Freeze isn't available with this host");
+    }
+
+    private async Task AddBookmark()
+    {
+        if (_session is not { IsConnected: true } s) return;
+        var result = await s.AddTimelineMarkerAsync("Bookmark " + DateTime.Now.ToString("HH:mm:ss"));
+        if (result != PixelWizard.Core.Collaboration.ApplyResult.Applied)
+            _ui.Post(() => _shell.Status = "Bookmarks aren't available with this host");
+    }
 
     // ── Connect form ──────────────────────────────────────────────────────────
 
@@ -404,6 +458,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         var session = new ViewerSession(transportFactory, _ourHello, sessionSecret);
         _keysDown.Clear();
         Ai.Attach(new ViewerSessionAiAdapter(session));
+        Timeline.Attach(session.Timeline);
+        IsFrozen = false;
+        session.FreezeChanged += f => _ui.Post(() => { if (_session == session) IsFrozen = f.IsFrozen; });
         // A failure to connect (refused, unreachable, TLS handshake timeout, certificate) is
         // raised on Error just before the transport disconnects, while the session is not yet
         // connected -- so the Error handler below would drop it and the user would only see
@@ -578,6 +635,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         _canvasHeight = 0;
         toDispose?.Dispose();
         KeyboardActive = false;
+        IsFrozen = false;
         _chat.Reset();
         _shell.ShowConnectScreen(onlyFromLive: true);
     }

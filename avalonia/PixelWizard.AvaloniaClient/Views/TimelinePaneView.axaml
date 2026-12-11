@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             x:Class="PixelWizard.AvaloniaClient.Views.TimelinePaneView"
+             x:DataType="vm:TimelinePaneViewModel"
+             AutomationProperties.Name="Session timeline">
+
+    <!-- Pro Workbench timeline (DESIGN-SYSTEM 6a). Read only: it shows this session's events and never edits them.
+         Severity is an icon plus a word. The errors-only filter says how many other events it is hiding. -->
+    <Border Background="{StaticResource Brush.Surface}"
+            BorderBrush="{StaticResource Brush.Border}" BorderThickness="1,0,0,0">
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,8,12,4">
+                <TextBlock Text="Timeline" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{StaticResource Brush.Text.Primary}"/>
+                <ToggleButton Grid.Column="1" x:Name="ErrorsOnlyToggle" Content="Errors only (E)"
+                              IsChecked="{Binding ErrorsOnly, Mode=TwoWay}"
+                              MinHeight="32" FontSize="12" Padding="10,0"
+                              AutomationProperties.Name="Show only errors in the timeline"/>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="{Binding HiddenText}" FontSize="12" Margin="12,0,12,4"
+                       IsVisible="{Binding HiddenText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Foreground="{StaticResource Brush.Text.Muted}"
+                       AutomationProperties.LiveSetting="Polite"/>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Panel>
+                    <TextBlock Text="Nothing has happened yet." FontSize="12" Margin="12,4"
+                               IsVisible="{Binding IsEmpty}"
+                               Foreground="{StaticResource Brush.Text.Muted}"/>
+                    <ItemsControl ItemsSource="{Binding Rows}" Margin="8,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TimelineRowViewModel">
+                                <Grid ColumnDefinitions="52,18,*" Margin="0,2"
+                                      AutomationProperties.Name="{Binding Automation}">
+                                    <TextBlock Grid.Column="0" Text="{Binding Time}" FontSize="12"
+                                               Foreground="{StaticResource Brush.Text.Muted}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Icon}" FontSize="12" FontWeight="Bold"
+                                               Foreground="{StaticResource Brush.Text.Primary}"/>
+                                    <TextBlock Grid.Column="2" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{StaticResource Brush.Text.Primary}">
+                                        <Run Text="{Binding SeverityText}" FontWeight="SemiBold"/>
+                                        <Run Text="{Binding Message}"/>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Panel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>
