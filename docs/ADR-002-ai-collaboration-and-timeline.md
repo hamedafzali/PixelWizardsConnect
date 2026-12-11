@@ -63,6 +63,8 @@ impossible for AI output to become input.**
 
 - **Append-only, per peer.** Each peer keeps its own timeline. There is no edit or delete API.
   Retention is a local setting; the default is to keep locally and upload nothing anywhere.
+  (Phase 7 changed this: persistence is off by default until the user enables it, see
+  PHASE7-PLAN P7.4.)
 - **Event fields:**
 
 | Field | Meaning |
