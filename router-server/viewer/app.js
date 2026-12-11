@@ -5,6 +5,21 @@ import { JpegScreen } from './media.js';
 import { LocalTimeline, Kind, Severity, formatOffset } from './timeline.js';
 import { describeEnding, describeFailure, WAITING_FOR_HOST } from './messages.js';
 import { loadAiOrigins } from './config.js';
+import { MediaMode } from './media-mode.js';
+
+const mediaMode = new MediaMode(); // H.264 <-> JPEG switches decided by the host's quality ladder (P7.1)
+
+function decodedVideoFrames() {
+  const q = els.video.getVideoPlaybackQuality?.();
+  return q ? q.totalVideoFrames : (els.video.webkitDecodedFrameCount ?? 0);
+}
+
+function showPicture(isVideo) {
+  ctx.usingVideo = isVideo;
+  els.video.hidden = !isVideo;
+  els.canvas.hidden = isVideo;
+  reportState();
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -170,7 +185,10 @@ function startTimer() {
   stopTimer();
   timerStart = Date.now();
   els.timer.hidden = false;
-  const tick = () => { els.timerText.textContent = formatOffset(Date.now() - timerStart); };
+  const tick = () => {
+    els.timerText.textContent = formatOffset(Date.now() - timerStart);
+    if (mediaMode.onVideoPoll(decodedVideoFrames()) === 'h264') showPicture(true); // the host returned to H.264
+  };
   tick();
   timerHandle = setInterval(tick, 1000);
 }
@@ -187,6 +205,7 @@ function teardownMedia() {
   els.canvas.width = 0;
   els.canvas.height = 0;
   ctx.usingVideo = false;
+  mediaMode.reset();
   ctx.lastSequence = null;
   ctx.lastRtp = null;
   stopTimer();
@@ -232,7 +251,12 @@ function startSession(code) {
     if (conn !== ctx.conn) return;
     attachVideo(conn, track, stream);
   });
-  conn.on('jpeg', (frame) => { if (conn === ctx.conn && !ctx.usingVideo) screen.push(frame); });
+  conn.on('jpeg', (frame) => {
+    if (conn !== ctx.conn) return;
+    // The host moved from H.264 to media-jpeg mid-session: show the canvas (it sends a full frame first).
+    if (ctx.usingVideo && mediaMode.onJpegFrame(decodedVideoFrames()) === 'jpeg') showPicture(false);
+    if (!ctx.usingVideo) screen.push(frame);
+  });
   conn.on('hostHello', (hello) => { if (conn === ctx.conn) emitHooks('hostHello', hello); });
   conn.on('collab', (type, data) => { if (conn === ctx.conn) emitHooks('collab', { type, data }); });
   conn.on('ai', (type, data) => { if (conn === ctx.conn) emitHooks('ai', { type, data }); });
@@ -265,6 +289,7 @@ function finish(conn) {
 
 function mediaStarted(conn, isVideo) {
   if (conn.mediaStarted) return;
+  mediaMode.start(isVideo, isVideo ? decodedVideoFrames() : 0);
   ctx.usingVideo = isVideo;
   els.video.hidden = !isVideo;
   els.canvas.hidden = isVideo;
