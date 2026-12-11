@@ -111,6 +111,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     /// <summary>The read-only timeline and bookmarks pane (this viewer's own timeline).</summary>
     public TimelinePaneViewModel Timeline { get; } = new();
 
+    /// <summary>Transport, media path, RTT and health, shown in the toolbar while connected.</summary>
+    public LinkQualityIndicatorViewModel Quality { get; } = new();
+
     public ReactiveCommand<Unit, Unit> ToggleFreezeCommand { get; }
     public ReactiveCommand<Unit, Unit> AddBookmarkCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleErrorsOnlyCommand { get; }
@@ -783,12 +786,18 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         {
             int fps = _renderedFrames, bytes = _receivedBytes;
             _renderedFrames = 0; _receivedBytes = 0;
-            string lat = _lastLatencyMs >= 0 ? $"{_lastLatencyMs} ms" : "—";
+            int lat = _lastLatencyMs;
+            string latText = lat >= 0 ? $"{lat} ms" : "—";
             _ui.Post(() =>
             {
                 FpsText       = $"FPS: {fps}";
-                LatencyText   = $"Latency: {lat}";
+                LatencyText   = $"Latency: {latText}";
                 BandwidthText = $"↓ {bytes / 1024.0:0} KB/s";
+                // HOOKUP(link-quality): this derives the indicator from what the viewer knows today (how it
+                // connected, whether H.264 is decoding, last ping, frame timeout). When ViewerSession raises the
+                // Lead's LinkQualitySnapshot event, call Quality.Apply(snapshot) from that handler (via _ui.Post)
+                // and delete this line. Nothing else needs to change.
+                if (IsConnected) Quality.ApplyViewerState(_connectedViaRouter, _receiver != null, !ShowNoFramesBanner, lat >= 0 ? lat : -1);
             });
         };
         _metricsTimer.Start();
