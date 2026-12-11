@@ -91,7 +91,7 @@ session is otherwise unchanged.
 - Pluggable `IAiProvider` (local model or cloud API); the consent prompt names the provider kind.
 - Text output only. An architecture test enforces that the AI layer cannot reach input injection or
   clipboard sync (ADR-002 B5).
-- Protocol: messages 110-113.
+- Protocol: messages 110-114.
 
 ### Phase 7: role-tailored UX, adaptation, field polish
 
