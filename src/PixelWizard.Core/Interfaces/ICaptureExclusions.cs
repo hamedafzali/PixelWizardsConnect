@@ -23,6 +23,19 @@ namespace PixelWizard.Core.Interfaces
         int Version { get; }
     }
 
+    /// <summary>
+    /// Optional capability of a capture: whether it really leaves registered windows out of the video, so a
+    /// host never silently claims an exclusion that is not in effect.
+    /// </summary>
+    public interface ICaptureExclusionStatus
+    {
+        /// <summary>True when registered windows (overlay, badge) are excluded from captured frames.</summary>
+        bool OverlayExclusionActive { get; }
+
+        /// <summary>Human-readable explanation of the backend in use and, when inactive, why.</summary>
+        string OverlayExclusionStatus { get; }
+    }
+
     /// <summary>Thread-safe <see cref="ICaptureExclusions"/>. <see cref="Shared"/> is the process-wide instance the host app and the capture both use.</summary>
     public sealed class CaptureExclusionRegistry : ICaptureExclusions
     {

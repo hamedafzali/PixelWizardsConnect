@@ -13,7 +13,7 @@ using PixelWizard.Protocol;
 namespace PixelWizard.MacHost;
 
 [SupportedOSPlatform("osx")]
-public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture
+public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture, ICaptureExclusionStatus
 {
     private readonly SkiaScreenChangeDetector _detector = new();
     private readonly TimeSpan _fullRefreshInterval;
