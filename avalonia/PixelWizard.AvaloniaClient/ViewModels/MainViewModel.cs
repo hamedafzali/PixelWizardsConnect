@@ -60,9 +60,23 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
             this.RaisePropertyChanged(nameof(ShowViewerPanel));
             this.RaisePropertyChanged(nameof(ShowHostPanel));
             this.RaisePropertyChanged(nameof(IsViewing));
+            RaiseRoleChanged();
             RaiseScreenPlacementChanged();
             UpdateWindowTitle();
         }
+    }
+
+    // ── Role (DESIGN-SYSTEM 6a): derived from what the person is doing, never stored or chosen ──
+
+    public SessionRole Role => SessionRoles.Resolve(_screen, Host.IsHostRunning);
+    public bool IsCalmHelper   => Role == SessionRole.CalmHelper;
+    public bool IsProWorkbench => Role == SessionRole.ProWorkbench;
+
+    private void RaiseRoleChanged()
+    {
+        this.RaisePropertyChanged(nameof(Role));
+        this.RaisePropertyChanged(nameof(IsCalmHelper));
+        this.RaisePropertyChanged(nameof(IsProWorkbench));
     }
 
     private void RaiseScreenPlacementChanged()
@@ -178,7 +192,7 @@ public class MainViewModel : ReactiveObject, IDisposable, IViewerShell, IHostShe
         Host   = new HostViewModel(this, Chat, _settings, relay, HelloFactory.Host(FfmpegBootstrap.CanEncode), hostProvider);
         Host.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(HostViewModel.IsHostRunning)) UpdateWindowTitle();
+            if (e.PropertyName == nameof(HostViewModel.IsHostRunning)) { UpdateWindowTitle(); RaiseRoleChanged(); }
         };
         DismissOnboardingCommand  = ReactiveCommand.Create(DismissOnboarding);
 
