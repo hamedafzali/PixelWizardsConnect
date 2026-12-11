@@ -480,8 +480,20 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         Exception? connectFailure = null;
         bool everConnected = false;
         session.Connected += () => everConnected = true;
+        // P7.2: a network change. Pause the viewer's timers and say so; the rebuilt link needs the host's approval again.
+        string? recoveryFailure = null;
+        session.LinkLost += () => _ui.Post(() =>
+        {
+            if (_session != session) return;
+            StopFrameTimeoutTimer();
+            _pingTimer?.Stop();
+            _shell.Status = "Reconnecting… the host will need to approve again";
+        });
+        session.RecoveryFailed += message => recoveryFailure = message;
         session.Disconnected += () =>
         {
+            var recoveryMessage = recoveryFailure;
+            recoveryFailure = null;
             // Read synchronously: it's a per-report snapshot (see ViewerSession).
             bool helloUnanswered = session.HelloUnansweredAtDisconnect;
             bool approvalPending = session.ApprovalPendingAtDisconnect;
@@ -497,7 +509,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
                 IsConnecting = false;
                 _shell.ShowConnectScreen(onlyFromLive: false);
                 // Deliberately hedged: see ViewerSession.HelloUnansweredAtDisconnect.
-                _shell.Status = failure != null ? FriendlyError.Describe(failure)
+                _shell.Status = recoveryMessage != null ? recoveryMessage
+                    : failure != null ? FriendlyError.Describe(failure)
                     : helloUnanswered
                     ? "Disconnected — the host may be running an older, incompatible version"
                     : approvalPending

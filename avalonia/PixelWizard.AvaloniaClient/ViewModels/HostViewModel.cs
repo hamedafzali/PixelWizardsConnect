@@ -125,7 +125,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
 
     /// <summary>The status in plain words for the Calm Helper surfaces. The technical HostStatus stays for logs and tests.</summary>
     public string PlainStatus => HostWording.Plain(_hostStatus, _isHostRunning);
-    public bool IsSharingNow => HostWording.IsSharing(_hostStatus, _isHostRunning);
+    public bool IsSharingNow => !_isReconnecting && HostWording.IsSharing(_hostStatus, _isHostRunning);
 
     private void RaisePlainStatus()
     {
@@ -185,6 +185,22 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     public string TrayTooltip { get => _trayTooltip; set => this.RaiseAndSetIfChanged(ref _trayTooltip, value); }
 
     // ── Feature 8: Viewing badge callbacks ────────────────────────────────────
+
+    // P7.2: true while the viewer's link is being rebuilt after a network change. The badge then reads "Reconnecting…".
+    private bool _isReconnecting;
+    public bool IsReconnecting
+    {
+        get => _isReconnecting;
+        private set
+        {
+            if (_isReconnecting == value) return;
+            this.RaiseAndSetIfChanged(ref _isReconnecting, value);
+            this.RaisePropertyChanged(nameof(IsSharingNow));
+            this.RaisePropertyChanged(nameof(ShowSharingLine));
+        }
+    }
+    /// <summary>The badge's "Screen is being shared" line: hidden while reconnecting, because nothing is shared then.</summary>
+    public bool ShowSharingLine => !_isReconnecting;
 
     public Action? ShowViewingBadgeCallback { get; set; }
     public Action? HideViewingBadgeCallback { get; set; }
@@ -491,9 +507,24 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
         session.Connected += () => _ui.Post(() =>
         {
+            IsReconnecting = false;
             HostStatus    = "Viewer connecting — authenticating…";
             _shell.Status = "Authenticating viewer…";
         });
+        // P7.2: the link dropped. Everything is already paused in the session; show it, and stop what depended on approval.
+        session.LinkLost += () => _ui.Post(() =>
+        {
+            if (!isCurrent()) return;
+            _sessionWatchdog?.Stop();
+            Overlay.Reset();
+            Ai.Reset();
+            IsReconnecting = true;
+            HostStatus    = "Reconnecting… sharing is paused";
+            _shell.Status = "Reconnecting… sharing is paused";
+            TrayTooltip   = "Hosting — reconnecting";
+        });
+        string? recoveryFailure = null;
+        session.RecoveryFailed += message => recoveryFailure = message;
         // Relistening disposes this session, which raises Disconnected a second time while
         // the host is already waiting for the next viewer. Only the first one is handled.
         bool disconnectHandled = false;
@@ -504,14 +535,15 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         {
             if (!isCurrent() || disconnectHandled) return;
             disconnectHandled = true;
+            IsReconnecting = false;
             _sessionWatchdog?.Stop();
             Overlay.Reset();
             Ai.Reset();
             HideViewingBadgeCallback?.Invoke();
             TrayTooltip = "Hosting — waiting for viewer";
             SaveSessionNotes();
-            HostStatus    = "Client disconnected";
-            _shell.Status = "Client disconnected";
+            HostStatus    = recoveryFailure ?? "Client disconnected";
+            _shell.Status = recoveryFailure ?? "Client disconnected";
             if (IsHostRunning) await waitForNextViewer(viewerWasApproved);
         });
         session.Error += ex => {
@@ -548,7 +580,10 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
                 // Listen for an AI request now so one that follows approval at once is not missed. The session
                 // raises it only after approval; until the user allows it, nothing is requested or sent.
                 if (isCurrent()) Ai.Attach(new HostSessionAiAdapter(session));
-                bool allowed = await session.ResolveConsentAsync(ConsentCallback, "incoming viewer");
+                bool allowed = await session.ResolveConsentAsync(ConsentCallback,
+                    session.ReconnectedAfterLinkLoss
+                        ? "incoming viewer\nYour helper reconnected after a network change"
+                        : "incoming viewer");
 
                 // The dialog can outlive this session. After Stop or a restart its answer
                 // changes nothing; Stop has already reset the host.
@@ -619,6 +654,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         Overlay.Reset();
         Ai.Reset();
         HideViewingBadgeCallback?.Invoke();
+        IsReconnecting = false;
         _chat.Reset();
         SessionNotesVisible = false;
     }
