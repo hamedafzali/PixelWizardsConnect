@@ -93,7 +93,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             () => { if (IsConnected) ToggleFreezeCommand.Execute().Subscribe(_ => { }, _ => { }); },
             () => { if (IsConnected) AddBookmarkCommand.Execute().Subscribe(_ => { }, _ => { }); },
             Timeline.ToggleErrorsOnly,
-            () => ShortcutSheetOpen = !ShortcutSheetOpen);
+            () => ShortcutSheetOpen = !ShortcutSheetOpen,
+            HandleDrawingShortcut);
 
         // Annotation toolbar: draws marks through the session's annotation calls; it has no path to remote input.
         Annotations = new AnnotationToolbarViewModel(new SessionAnnotationSink(() => _session), () => CurrentFrame);
@@ -112,6 +113,32 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     public CopilotPanelViewModel Ai { get; }
 
     // ── Pro Workbench: timeline, freeze, bookmark, shortcuts ──────────────────
+
+    // Drawing shortcuts act on the toolbar only. They never reach the host: the router is off while keys are forwarded.
+    private bool HandleDrawingShortcut(ViewerShortcut s)
+    {
+        var a = Annotations;
+        switch (s)
+        {
+            case ViewerShortcut.ToolStroke: a.SetTool(AnnotationTool.Stroke); return true;
+            case ViewerShortcut.ToolArrow: a.SetTool(AnnotationTool.Arrow); return true;
+            case ViewerShortcut.ToolRectangle: a.SetTool(AnnotationTool.Rectangle); return true;
+            case ViewerShortcut.ToolText: a.SetTool(AnnotationTool.Text); return true;
+            case ViewerShortcut.ToolLaser: a.SetTool(AnnotationTool.Laser); return true;
+            case ViewerShortcut.ToolPointer:
+                // Only swallow Esc when it closes something of ours.
+                if (a.Tool == AnnotationTool.Pointer && !a.ClearAllConfirmPending && !a.IsTextEntry) return false;
+                a.Escape(); return true;
+            case ViewerShortcut.Color1: case ViewerShortcut.Color2: case ViewerShortcut.Color3:
+            case ViewerShortcut.Color4: case ViewerShortcut.Color5: case ViewerShortcut.Color6:
+                a.SelectColor(s - ViewerShortcut.Color1); return true;
+            case ViewerShortcut.WidthDown: a.StepWidth(-1); return true;
+            case ViewerShortcut.WidthUp: a.StepWidth(+1); return true;
+            case ViewerShortcut.Undo: _ = a.UndoAsync(); return true;
+            case ViewerShortcut.ClearAll: a.RequestClearAll(); return true;
+            default: return false;
+        }
+    }
 
     /// <summary>The annotation toolbar (tool, colour, width, undo, clear all) and the drawing gesture.</summary>
     public AnnotationToolbarViewModel Annotations { get; }

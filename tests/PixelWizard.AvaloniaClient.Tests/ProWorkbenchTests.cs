@@ -64,7 +64,7 @@ public sealed class ProWorkbenchTests : IDisposable
     [InlineData(Key.F, ViewerShortcut.Freeze)]
     [InlineData(Key.B, ViewerShortcut.Bookmark)]
     [InlineData(Key.E, ViewerShortcut.ErrorsOnly)]
-    [InlineData(Key.A, ViewerShortcut.None)]
+    [InlineData(Key.Q, ViewerShortcut.None)]
     public void LettersMapToExistingCommandsOnly(Key key, ViewerShortcut expected) =>
         Assert.Equal(expected, ViewerShortcuts.Map(key, KeyModifiers.None, false, false));
 
@@ -103,7 +103,7 @@ public sealed class ProWorkbenchTests : IDisposable
     [Fact]
     public void EveryShortcutOnTheSheetIsMapped()
     {
-        Assert.Equal(4, ViewerShortcuts.Sheet.Count);
+        Assert.Equal(14, ViewerShortcuts.Sheet.Count);
         Assert.Contains(ViewerShortcuts.Sheet, r => r.Keys == "?");
     }
 
