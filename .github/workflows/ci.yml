@@ -212,9 +212,21 @@ jobs:
           cd "$RUNNER_TEMP/ffmpeg-dl"
           # Git Bash on Windows has sha256sum but no shasum; macOS has both on current runners.
           if command -v sha256sum >/dev/null; then echo "$sha  $zip" | sha256sum -c -; else echo "$sha  $zip" | shasum -a 256 -c -; fi
-          mkdir -p "$RUNNER_TEMP/ffmpeg" && unzip -q -o "$zip" -d "$RUNNER_TEMP/ffmpeg"
-          lib=$(dirname "$(find "$RUNNER_TEMP/ffmpeg" \( -name 'avcodec-*.dll' -o -name 'libavcodec*.dylib' \) | head -n 1)")
-          [ -n "$lib" ] || { echo "::error::no avcodec library in $zip"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          # Current windows-latest Git Bash has no unzip. Use it when present; otherwise bsdtar reads zip
+          # (on Windows the system tar.exe; Git Bash's GNU tar cannot read zip).
+          if command -v unzip >/dev/null; then
+            unzip -q -o "$zip" -d "$RUNNER_TEMP/ffmpeg"
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -x "$SYSTEMROOT/System32/tar.exe" ]; then
+            "$SYSTEMROOT/System32/tar.exe" -xf "$zip" -C "$RUNNER_TEMP/ffmpeg"
+          elif [ "$RUNNER_OS" != "Windows" ] && command -v tar >/dev/null; then
+            tar -xf "$zip" -C "$RUNNER_TEMP/ffmpeg"
+          else
+            echo "::error::neither unzip nor a zip-capable tar is available to unpack $zip"; exit 1
+          fi
+          found=$(find "$RUNNER_TEMP/ffmpeg" \( -name 'avcodec-*.dll' -o -name 'libavcodec*.dylib' \) | head -n 1)
+          [ -n "$found" ] || { echo "::error::no avcodec library in $zip"; exit 1; }
+          lib=$(dirname "$found")
           echo "PIXELWIZARD_FFMPEG_DIR=$lib" >> "$GITHUB_ENV"
 
       # P4.9: the packaging staging scripts run on the artifact of the run above (the release is not
