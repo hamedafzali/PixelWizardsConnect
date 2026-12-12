@@ -257,9 +257,9 @@ jobs:
       - name: Assert FFmpeg tests all executed and passed
         shell: pwsh
         run: |
-          # 8 = FfmpegProbeTests (3) and H264CodecTests (5) cases. Update deliberately when FFmpeg-backed tests are added: the suite
+          # 9 = FfmpegProbeTests (3), H264CodecTests (5) and H264PipelineApplyTests.Apply_ReopensTheEncoderAtTheRungSizeWithAnIdr (1) cases. Update deliberately when FFmpeg-backed tests are added: the suite
           # skips itself when PIXELWIZARD_FFMPEG_DIR is missing, so a skip must fail here.
-          $expected = 8
+          $expected = 9
           [xml]$trx = Get-Content TestResults/ffmpeg.trx
           $results = @($trx.TestRun.Results.UnitTestResult)
           $passed = @($results | Where-Object { $_.outcome -eq 'Passed' })
