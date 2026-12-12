@@ -75,7 +75,7 @@
                             Command="{Binding AddBookmarkCommand}"
                             ToolTip.ShowOnDisabled="True"
                             ToolTip.Tip="Add a bookmark to the timeline (B)"
-                            AutomationProperties.Name="Add a bookmark to the timeline"
+                            AutomationProperties.Name="Add a bookmark to the timeline, shortcut B"
                             AutomationProperties.AccessKey="B"/>
                     <Button Classes="Toolbar" Content="Timeline"
                             Command="{Binding ToggleTimelineCommand}"

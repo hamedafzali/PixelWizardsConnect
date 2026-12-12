@@ -85,20 +85,20 @@
                 </ToggleButton>
                 <ToggleButton Classes="Tool" Content="Box" IsChecked="{Binding IsRectangleTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
                               ToolTip.ShowOnDisabled="True"
-                              AutomationProperties.Name="Rectangle, shortcut R">
+                              AutomationProperties.Name="Box (rectangle), shortcut R">
                     <ToolTip.Tip>
                         <StackPanel>
-                            <TextBlock Text="Rectangle (R)" FontSize="12"/>
+                            <TextBlock Text="Box, a rectangle (R)" FontSize="12"/>
                         <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
                         </StackPanel>
                     </ToolTip.Tip>
                 </ToggleButton>
                 <ToggleButton Classes="Tool" Content="Oval" IsChecked="{Binding IsEllipseTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
                               ToolTip.ShowOnDisabled="True"
-                              AutomationProperties.Name="Ellipse, toolbar only">
+                              AutomationProperties.Name="Oval (ellipse), toolbar only">
                     <ToolTip.Tip>
                         <StackPanel>
-                            <TextBlock Text="Ellipse (toolbar only: E is errors-only)" FontSize="12"/>
+                            <TextBlock Text="Oval, an ellipse (toolbar only: E is errors-only)" FontSize="12"/>
                         <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
                         </StackPanel>
                     </ToolTip.Tip>
@@ -167,14 +167,17 @@
 
             <!-- Why drawing is off -->
             <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"
+                       AutomationProperties.LiveSetting="Polite"
                        Foreground="{StaticResource Brush.Text.OnDarkMuted}"/>
             <!-- Active tool -->
             <TextBlock Text="{Binding StatusLine}" IsVisible="{Binding IsDrawingToolActive}" FontSize="12"
+                       AutomationProperties.LiveSetting="Polite"
                        Foreground="{StaticResource Brush.Text.OnDark}"/>
 
             <!-- Clear all asks first -->
             <StackPanel x:Name="ClearConfirm" Orientation="Horizontal" Spacing="8" IsVisible="{Binding ClearAllConfirmPending}">
                 <TextBlock Text="Clear every mark for both sides?" FontSize="12" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"
                            Foreground="{StaticResource Brush.Text.OnDark}"/>
                 <Button Classes="Danger" Content="Clear all" Command="{Binding ConfirmClearAllCommand}"
                         MinHeight="32" FontSize="12" Padding="10,0"
@@ -186,6 +189,7 @@
             <!-- Inline error with a retry -->
             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasNotice}">
                 <TextBlock Text="{Binding Notice}" FontSize="12" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"
                            Foreground="{StaticResource Brush.Warning.Strong}"/>
                 <Button Classes="Toolbar" Content="Retry" Command="{Binding RetryCommand}"
                         IsVisible="{Binding HasUndelivered}"

@@ -74,10 +74,10 @@ public sealed class AnnotationToolbarViewTests : IDisposable
         var names = tools.Select(t => AutomationProperties.GetName(t)).ToList();
         Assert.Contains("Pen, shortcut P", names);
         Assert.Contains("Arrow, shortcut A", names);
-        Assert.Contains("Rectangle, shortcut R", names);
+        Assert.Contains("Box (rectangle), shortcut R", names);
         Assert.Contains("Text, shortcut T", names);
         Assert.Contains("Laser pointer, shortcut L", names);
-        Assert.Contains("Ellipse, toolbar only", names);
+        Assert.Contains("Oval (ellipse), toolbar only", names);
         Assert.Contains("Pointer tool, shortcut Escape", names);
         Assert.All(tools, t => { Assert.True(t.MinWidth >= 32); Assert.True(t.MinHeight >= 32); });
         w.Close();
