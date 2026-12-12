@@ -163,7 +163,7 @@ public sealed class ProWorkbenchTests : IDisposable
         var vm = Vm();
         var window = Show(new LiveScreenView { Chat = _chat }, vm);
         var names = Buttons(window).Select(b => Equals(b.Content, "Freeze") ? "Freeze" : b.Content?.ToString()).ToList();
-        foreach (var expected in new[] { "Freeze", "Bookmark", "Timeline", "?", "Disconnect" })
+        foreach (var expected in new[] { "Freeze for both", "Bookmark", "Timeline", "?", "Disconnect" })
             Assert.Contains(expected, names);
         foreach (var b in Buttons(window))
             Assert.True(b.Bounds.Height >= 32, $"'{b.Content}' is {b.Bounds.Height} high");
