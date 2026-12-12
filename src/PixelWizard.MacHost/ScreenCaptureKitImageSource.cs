@@ -69,14 +69,17 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
     private int _configW, _configH;
     private int _builtVersion = -1;
     private int _unresolved;
+    private readonly HoldbackTracker _holdback;
     private string _lastUnresolvedLog = "";
     private ObjCAsyncOutcome? _lastCaptureOutcome;
     private readonly Stopwatch _sinceBuilt = new();
     private readonly Stopwatch _sinceAttempt = Stopwatch.StartNew();
     private bool _attempted;
 
-    public ScreenCaptureKitImageSource(uint displayId, ICaptureExclusions exclusions, Action<string> log, TimeSpan? timeout = null)
+    public ScreenCaptureKitImageSource(uint displayId, ICaptureExclusions exclusions, Action<string> log, TimeSpan? timeout = null,
+        HoldbackTracker? holdback = null)
     {
+        _holdback = holdback ?? new HoldbackTracker();
         _displayId = displayId;
         _exclusions = exclusions;
         _log = log;
@@ -193,6 +196,7 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
             _filter = filter;
             _builtVersion = version;
             _unresolved = unresolved.Count;
+            _holdback.Update(_unresolved); // report only; the frame decision stays in EnsureFilter
             _sinceBuilt.Restart();
             return true;
         }

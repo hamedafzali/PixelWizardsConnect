@@ -13,8 +13,9 @@ using PixelWizard.Protocol;
 namespace PixelWizard.MacHost;
 
 [SupportedOSPlatform("osx")]
-public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture, ICaptureExclusionStatus
+public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture, ICaptureExclusionStatus, ICaptureHoldbackStatus
 {
+    private readonly HoldbackTracker _holdback = new();
     private readonly SkiaScreenChangeDetector _detector = new();
     private readonly TimeSpan _fullRefreshInterval;
     private DateTime _lastFull = DateTime.MinValue;
@@ -63,6 +64,19 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture, ICaptu
     /// <summary>Human-readable backend and exclusion status, suitable for a log or the session timeline.</summary>
     public string OverlayExclusionStatus => Backend.Message;
 
+    /// <summary>True while ScreenCaptureKit withholds frames because an exclusion window is unresolved. Always false on the CoreGraphics fallback, which never withholds.</summary>
+    public bool IsWithholdingFrames => _holdback.IsWithholdingFrames;
+
+    /// <summary>Unresolved exclusion windows as of the last filter build (zero on the fallback).</summary>
+    public int UnresolvedExclusionCount => _holdback.UnresolvedExclusionCount;
+
+    /// <summary>Raised only on a change of <see cref="IsWithholdingFrames"/>, on the capture thread.</summary>
+    public event Action<bool>? WithholdingChanged
+    {
+        add => _holdback.WithholdingChanged += value;
+        remove => _holdback.WithholdingChanged -= value;
+    }
+
     private CaptureBackendChoice Backend
     {
         get
@@ -73,7 +87,7 @@ public sealed class MacScreenCapture : IScreenCapture, IRawScreenCapture, ICaptu
                 _backend = _backendOverride != null
                     ? _backendOverride()
                     : CaptureBackendSelector.Select(ScreenCaptureKitProbe.Probe,
-                        () => new ScreenCaptureKitImageSource(_displayId, _exclusions, _log),
+                        () => new ScreenCaptureKitImageSource(_displayId, _exclusions, _log, holdback: _holdback),
                         () => new CoreGraphicsImageSource(_displayId));
                 _log(_backend.Message);
                 return _backend;
