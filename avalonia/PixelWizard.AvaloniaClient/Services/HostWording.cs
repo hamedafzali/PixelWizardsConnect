@@ -12,6 +12,10 @@ public static class HostWording
     public const string Refused    = "A connection was stopped. Nobody can see your screen.";
     public const string Ended      = "The other person left. Nobody can see your screen.";
 
+    /// <summary>P7.5: shown while the capture withholds frames until its own overlay and badge windows are excluded (fail closed).</summary>
+    public const string CaptureWithheld =
+        "Sharing is paused. PixelWizard is making sure its own windows stay out of the picture. Your helper sees a still screen until this clears.";
+
     public static string Plain(string hostStatus, bool hostRunning)
     {
         if (!hostRunning) return NotSharing;

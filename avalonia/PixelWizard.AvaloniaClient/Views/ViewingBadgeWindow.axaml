@@ -39,6 +39,19 @@
                            TextWrapping="Wrap" MaxWidth="280"/>
             </StackPanel>
 
+            <!-- P7.5: sharing is paused while an overlay or badge window cannot be excluded yet (fail closed). Informational:
+                 icon plus text, announced politely, never takes focus, and does not touch Stop sharing. -->
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsCaptureWithheld}"
+                        AutomationProperties.Name="{Binding CaptureWithheldText}"
+                        AutomationProperties.LiveSetting="Polite">
+                <TextBlock Text="&#x23F8;" FontSize="{StaticResource FontSize.Lg}"
+                           Foreground="{StaticResource Brush.Warning.Strong}" VerticalAlignment="Top"
+                           AutomationProperties.AccessibilityView="Raw"/>
+                <TextBlock Text="{Binding CaptureWithheldText}" FontSize="{StaticResource FontSize.Md}"
+                           Foreground="{StaticResource Brush.Session.Text}"
+                           TextWrapping="Wrap" MaxWidth="280" Focusable="False"/>
+            </StackPanel>
+
             <!-- One click, always visible (also while reconnecting): ends the sharing at once (DESIGN-SYSTEM 6a). First in the Tab order. -->
             <Button Classes="Danger CalmLarge" Content="Stop sharing"
                     HorizontalAlignment="Stretch"

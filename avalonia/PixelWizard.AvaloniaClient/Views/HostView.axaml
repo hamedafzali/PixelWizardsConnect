@@ -39,6 +39,20 @@
                                    Foreground="{StaticResource Brush.Info.TextStrong}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
+                <!-- P7.5: informational pause notice (fail-closed exclusion). Not a dialog, no focus, Stop sharing unchanged. -->
+                <Border Background="{StaticResource Brush.Warning.Bg}" BorderBrush="{StaticResource Brush.Warning.Border}"
+                        BorderThickness="1" CornerRadius="10" Padding="16,12" IsVisible="{Binding IsCaptureWithheld}"
+                        AutomationProperties.Name="{Binding CaptureWithheldText}"
+                        AutomationProperties.LiveSetting="Polite">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="&#x23F8;" FontSize="{StaticResource FontSize.Lg}"
+                                   Foreground="{StaticResource Brush.Warning.Text}" VerticalAlignment="Top"
+                                   AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Text="{Binding CaptureWithheldText}" TextWrapping="Wrap" MaxWidth="400"
+                                   FontSize="{StaticResource FontSize.Md}" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Brush.Warning.Text}" Focusable="False"/>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="StopSharingButton" Classes="Danger CalmLarge" Content="Stop sharing"
                         HorizontalAlignment="Stretch"
                         Command="{Binding StopHostCommand}"

@@ -202,6 +202,23 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     /// <summary>The badge's "Screen is being shared" line: hidden while reconnecting, because nothing is shared then.</summary>
     public bool ShowSharingLine => !_isReconnecting;
 
+    // P7.5: informational only. True while the capture withholds frames because an overlay or badge window could not
+    // be excluded yet (fail closed). Mirrors HostSession; it never approves, starts, stops or sends anything.
+    private bool _isCaptureWithheld;
+    public bool IsCaptureWithheld
+    {
+        get => _isCaptureWithheld;
+        private set
+        {
+            if (_isCaptureWithheld == value) return;
+            this.RaiseAndSetIfChanged(ref _isCaptureWithheld, value);
+            this.RaisePropertyChanged(nameof(CaptureWithheldText));
+        }
+    }
+
+    /// <summary>Plain-language notice for the host while <see cref="IsCaptureWithheld"/>; empty otherwise.</summary>
+    public string CaptureWithheldText => _isCaptureWithheld ? HostWording.CaptureWithheld : "";
+
     public Action? ShowViewingBadgeCallback { get; set; }
     public Action? HideViewingBadgeCallback { get; set; }
 
@@ -248,6 +265,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     private HostListener?         _hostListener;
     private CaptureLoop?          _captureLoop;
     private IRawScreenCapture?    _rawCapture;
+    private object?               _capture;
     private IInputInjector?       _input;
     private WebSocketHostServer?  _wsServer;
     private CancellationTokenSource? _announceCts;
@@ -416,6 +434,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         var settings = StreamingSettings.FromPresetIndex(HostQualityIndex);
         var capture  = _hostProvider.CreateCapture(settings.FullRefreshInterval, SelectedMonitorIndex);
         _rawCapture  = capture as IRawScreenCapture;
+        _capture     = capture;
         // JPEG capture stays idle while the H.264 pipeline owns the capture.
         _captureLoop = new CaptureLoop(
             capture,
@@ -505,6 +524,9 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
     private void WireHostSession(HostSession session, Func<bool> isCurrent, Func<bool, Task> waitForNextViewer)
     {
         TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
+        // P7.5: report-only. The event can fire on the capture thread, so it is marshalled like the other session events.
+        session.AttachCapture(_capture);
+        session.CaptureWithheldChanged += w => _ui.Post(() => { if (isCurrent()) IsCaptureWithheld = w; });
         session.Connected += () => _ui.Post(() =>
         {
             IsReconnecting = false;
@@ -536,6 +558,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
             if (!isCurrent() || disconnectHandled) return;
             disconnectHandled = true;
             IsReconnecting = false;
+            IsCaptureWithheld = false; // the session stopped watching the capture on disconnect
             _sessionWatchdog?.Stop();
             Overlay.Reset();
             Ai.Reset();
@@ -643,6 +666,8 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         _wsServer?.Stop();
         _hostListener  = null;
         _captureLoop   = null;
+        _capture       = null;
+        IsCaptureWithheld = false;
         _input         = null;
         _wsServer      = null;
         IsHostRunning  = false;
