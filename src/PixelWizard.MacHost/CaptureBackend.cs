@@ -83,6 +83,14 @@ internal static class ExclusionResolver
     /// </summary>
     public static bool CanProduceFrame(int unresolvedCount) => unresolvedCount == 0;
 
+    /// <summary>
+    /// The single decision every return path of the filter refresh goes through: a frame is allowed only when
+    /// a filter exists afterwards and every registered exclusion window was resolved. A successful rebuild that
+    /// left windows unresolved therefore still yields no frame.
+    /// </summary>
+    public static bool MayProduceFrame(bool haveFilterAfterwards, int unresolvedCount) =>
+        haveFilterAfterwards && CanProduceFrame(unresolvedCount);
+
     public static (List<uint> Resolved, List<long> Unresolved) Resolve(IReadOnlyCollection<long> wanted, IEnumerable<uint> available)
     {
         var have = new HashSet<uint>(available);

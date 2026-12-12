@@ -126,16 +126,16 @@ internal sealed class ScreenCaptureKitImageSource : IDisplayImageSource
         var sinceBuilt = _sinceBuilt.IsRunning ? _sinceBuilt.Elapsed : TimeSpan.Zero;
         var sinceAttempt = _attempted ? _sinceAttempt.Elapsed : TimeSpan.MaxValue;
         if (!FilterRefreshPolicy.NeedsRefresh(have, _builtVersion, version, sinceBuilt, _unresolved, sinceAttempt))
-            return have && ExclusionResolver.CanProduceFrame(_unresolved);
+            return ExclusionResolver.MayProduceFrame(have, _unresolved);
 
         _attempted = true;
         _sinceAttempt.Restart();
-        if (RebuildFilter(version)) return true;
-
         // Fail safe: if the exclusion set changed and the rebuild failed, the old filter would not hide
         // the new window, so produce no frame rather than burn an annotation into the video.
-        if (have && _builtVersion != version) ReleaseFilter();
-        return _filter != IntPtr.Zero && ExclusionResolver.CanProduceFrame(_unresolved);
+        if (!RebuildFilter(version) && have && _builtVersion != version) ReleaseFilter();
+        // One decision for success and failure alike: a rebuild that left exclusion windows unresolved
+        // must not produce a frame either.
+        return ExclusionResolver.MayProduceFrame(_filter != IntPtr.Zero, _unresolved);
     }
 
     private bool RebuildFilter(int version)
