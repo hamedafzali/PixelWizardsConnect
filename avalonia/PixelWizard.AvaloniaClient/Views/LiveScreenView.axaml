@@ -164,9 +164,11 @@
             </Grid>
         </Border>
 
+        <!-- Drawing tools, then the no-frames banner -->
+        <StackPanel Grid.Row="1">
+        <views:AnnotationToolbarView x:Name="DrawingToolbar" DataContext="{Binding Annotations}"/>
         <!-- Feature 3: No-frames warning banner -->
-        <Border Grid.Row="1"
-                IsVisible="{Binding ShowNoFramesBanner}"
+        <Border IsVisible="{Binding ShowNoFramesBanner}"
                 Background="{StaticResource Brush.Warning.Bg}"
                 BorderBrush="{StaticResource Brush.Warning.Strong}"
                 BorderThickness="0,0,0,1" Padding="{StaticResource Space.16x8}">
@@ -180,6 +182,7 @@
                            VerticalAlignment="Center"/>
             </StackPanel>
         </Border>
+        </StackPanel>
 
         <!-- Screen area, with the expert's AI panel docked at the right when it is opened -->
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
@@ -199,6 +202,16 @@
                            PointerEntered="OnScreenPointerEntered"
                            PointerExited="OnScreenPointerExited"/>
                     <views:AnnotationOverlay x:Name="FitOverlay"/>
+                    <StackPanel x:Name="FitInlineText" IsVisible="{Binding Annotations.IsTextEntry}" Width="240"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="2">
+                        <TextBox x:Name="FitInlineTextBox" Text="{Binding Annotations.PendingText, Mode=TwoWay}"
+                                 Watermark="Type, then Enter. Esc cancels." MaxLength="480" FontSize="13"
+                                 AutomationProperties.Name="Text for the shared screen"/>
+                        <TextBlock Text="{Binding Annotations.TextCounter}" FontSize="11"
+                                   IsVisible="{Binding Annotations.TextCounterVisible}"
+                                   Foreground="{StaticResource Brush.Text.OnDark}"
+                                   AutomationProperties.Name="Characters used"/>
+                    </StackPanel>
                     <!-- Empty state -->
                     <StackPanel IsVisible="{Binding RemoteScreen, Converter={x:Static ObjectConverters.IsNull}}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -233,6 +246,16 @@
                        PointerEntered="OnScreenPointerEntered"
                        PointerExited="OnScreenPointerExited"/>
                     <views:AnnotationOverlay x:Name="ZoomOverlay"/>
+                    <StackPanel x:Name="ZoomInlineText" IsVisible="{Binding Annotations.IsTextEntry}" Width="240"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="2">
+                        <TextBox x:Name="ZoomInlineTextBox" Text="{Binding Annotations.PendingText, Mode=TwoWay}"
+                                 Watermark="Type, then Enter. Esc cancels." MaxLength="480" FontSize="13"
+                                 AutomationProperties.Name="Text for the shared screen"/>
+                        <TextBlock Text="{Binding Annotations.TextCounter}" FontSize="11"
+                                   IsVisible="{Binding Annotations.TextCounterVisible}"
+                                   Foreground="{StaticResource Brush.Text.OnDark}"
+                                   AutomationProperties.Name="Characters used"/>
+                    </StackPanel>
                 </Grid>
             </ScrollViewer>
         </Grid>
@@ -255,12 +278,12 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Keyboard shortcuts" FontSize="15" FontWeight="SemiBold"
                            Foreground="{StaticResource Brush.Text.Primary}"/>
-                <ItemsControl ItemsSource="{x:Static vm:ViewerShortcuts.Sheet}">
+                <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"><ItemsControl ItemsSource="{x:Static vm:ViewerShortcuts.Sheet}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ShortcutRow">
-                            <Grid ColumnDefinitions="40,*" Margin="0,2">
+                            <Grid ColumnDefinitions="120,*" Margin="0,2">
                                 <Border Background="{StaticResource Brush.Surface.Input}" BorderBrush="{StaticResource Brush.Border}"
-                                        BorderThickness="1" CornerRadius="4" Width="28" Height="24" HorizontalAlignment="Left">
+                                        BorderThickness="1" CornerRadius="4" MinWidth="28" MinHeight="24" Padding="6,0" HorizontalAlignment="Left">
                                     <TextBlock Text="{Binding Keys}" FontSize="13"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Foreground="{StaticResource Brush.Text.Primary}"/>
@@ -270,7 +293,7 @@
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                </ItemsControl></ScrollViewer>
                 <TextBlock Text="{x:Static vm:ViewerShortcuts.Note}" FontSize="12" TextWrapping="Wrap"
                            Foreground="{StaticResource Brush.Text.Muted}"/>
                 <Button Classes="Secondary" Content="Close" Command="{Binding ToggleShortcutSheetCommand}"

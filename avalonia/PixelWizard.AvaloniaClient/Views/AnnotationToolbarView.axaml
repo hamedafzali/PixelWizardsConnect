@@ -1,0 +1,196 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PixelWizard.AvaloniaClient.ViewModels"
+             x:Class="PixelWizard.AvaloniaClient.Views.AnnotationToolbarView"
+             x:DataType="vm:AnnotationToolbarViewModel">
+    <UserControl.Styles>
+        <Style Selector="ToggleButton.Tool">
+            <Setter Property="Background" Value="{StaticResource Brush.Toolbar.Surface}"/>
+            <Setter Property="Foreground" Value="{StaticResource Brush.Toolbar.Text}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ToggleButton.Tool:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Brush.Toolbar.Hover}"/>
+        </Style>
+        <!-- Pressed state: the chosen tool keeps the hover fill and a bright border, so it never relies on colour alone -->
+        <Style Selector="ToggleButton.Tool:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource Brush.Toolbar.Hover}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Text.OnDark}"/>
+        </Style>
+        <Style Selector="ToggleButton.Tool:focus-visible /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Focus}"/>
+        </Style>
+        <Style Selector="ToggleButton.Tool:disabled /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0.4"/>
+        </Style>
+        <Style Selector="Button.Swatch">
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.Swatch.selected /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Text.OnDark}"/>
+        </Style>
+        <Style Selector="Button.Swatch:focus-visible /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Focus}"/>
+        </Style>
+        <Style Selector="Button.Swatch:disabled /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0.4"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{StaticResource Brush.Toolbar.Bg}" Padding="12,4"
+            AutomationProperties.Name="Drawing tools">
+        <StackPanel Spacing="4">
+            <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+                <ToggleButton Classes="Tool" Content="Pointer" IsChecked="{Binding IsPointerTool, Mode=TwoWay}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Pointer tool, shortcut Escape">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Pointer (Esc)" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Pen" IsChecked="{Binding IsStrokeTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Pen, shortcut P">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Pen (P)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Arrow" IsChecked="{Binding IsArrowTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Arrow, shortcut A">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Arrow (A)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Box" IsChecked="{Binding IsRectangleTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Rectangle, shortcut R">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Rectangle (R)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Oval" IsChecked="{Binding IsEllipseTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Ellipse, toolbar only">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Ellipse (toolbar only: E is errors-only)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Text" IsChecked="{Binding IsTextTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Text, shortcut T">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Text (T)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+                <ToggleButton Classes="Tool" Content="Laser" IsChecked="{Binding IsLaserTool, Mode=TwoWay}" IsEnabled="{Binding CanDraw}"
+                              ToolTip.ShowOnDisabled="True"
+                              AutomationProperties.Name="Laser pointer, shortcut L">
+                    <ToolTip.Tip>
+                        <StackPanel>
+                            <TextBlock Text="Laser (L)" FontSize="12"/>
+                        <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"/>
+                        </StackPanel>
+                    </ToolTip.Tip>
+                </ToggleButton>
+
+                <!-- Colours: six fixed swatches, chosen by index; keys 1 to 6 -->
+                <ItemsControl ItemsSource="{Binding Swatches}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AnnotationToolbarViewModel+Swatch">
+                            <Button Classes="Swatch" Classes.selected="{Binding IsSelected}"
+                                    Command="{Binding $parent[UserControl].((vm:AnnotationToolbarViewModel)DataContext).SelectColorCommand}"
+                                    CommandParameter="{Binding Index}"
+                                    IsEnabled="{Binding $parent[UserControl].((vm:AnnotationToolbarViewModel)DataContext).CanDraw}"
+                                    ToolTip.Tip="{Binding AccessibleName}"
+                                    AutomationProperties.Name="{Binding AccessibleName}">
+                                <Border Width="20" Height="20" CornerRadius="10" Background="{Binding Brush}"
+                                        BorderBrush="{StaticResource Brush.Toolbar.Bg}" BorderThickness="1"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Width: thin, medium, thick -->
+                <Button Classes="Toolbar" Content="Thinner" Command="{Binding StepWidthDownCommand}"
+                        IsEnabled="{Binding CanDraw}" ToolTip.Tip="Thinner line ([)"
+                        AutomationProperties.Name="Thinner line, shortcut ["/>
+                <TextBlock Text="{Binding WidthName}" Foreground="{StaticResource Brush.Text.OnDarkMuted}" FontSize="12"
+                           VerticalAlignment="Center" MinWidth="44" TextAlignment="Center"
+                           AutomationProperties.Name="Line width"/>
+                <Button Classes="Toolbar" Content="Thicker" Command="{Binding StepWidthUpCommand}"
+                        IsEnabled="{Binding CanDraw}" ToolTip.Tip="Thicker line (])"
+                        AutomationProperties.Name="Thicker line, shortcut ]"/>
+
+                <Button Classes="Toolbar" Content="Undo" Command="{Binding UndoCommand}"
+                        IsEnabled="{Binding CanDraw}"
+                        ToolTip.Tip="Undo your last mark (Ctrl or Cmd + Z)"
+                        AutomationProperties.Name="Undo your last mark, shortcut Ctrl or Cmd plus Z"/>
+                <Button Classes="Toolbar" Content="Clear all" Command="{Binding ClearAllCommand}"
+                        IsEnabled="{Binding CanDraw}"
+                        ToolTip.Tip="Clear all marks for both sides (Shift + Delete)"
+                        AutomationProperties.Name="Clear all marks, shortcut Shift plus Delete"/>
+            </WrapPanel>
+
+            <!-- Why drawing is off -->
+            <TextBlock Text="{Binding DisabledReason}" IsVisible="{Binding !CanDraw}" FontSize="12"
+                       Foreground="{StaticResource Brush.Text.OnDarkMuted}"/>
+            <!-- Active tool -->
+            <TextBlock Text="{Binding StatusLine}" IsVisible="{Binding IsDrawingToolActive}" FontSize="12"
+                       Foreground="{StaticResource Brush.Text.OnDark}"/>
+
+            <!-- Clear all asks first -->
+            <StackPanel x:Name="ClearConfirm" Orientation="Horizontal" Spacing="8" IsVisible="{Binding ClearAllConfirmPending}">
+                <TextBlock Text="Clear every mark for both sides?" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{StaticResource Brush.Text.OnDark}"/>
+                <Button Classes="Danger" Content="Clear all" Command="{Binding ConfirmClearAllCommand}"
+                        MinHeight="32" FontSize="12" Padding="10,0"
+                        AutomationProperties.Name="Confirm clear all marks"/>
+                <Button Classes="Toolbar" Content="Keep" Command="{Binding CancelClearAllCommand}"
+                        AutomationProperties.Name="Keep the marks"/>
+            </StackPanel>
+
+            <!-- Inline error with a retry -->
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasNotice}">
+                <TextBlock Text="{Binding Notice}" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{StaticResource Brush.Warning.Strong}"/>
+                <Button Classes="Toolbar" Content="Retry" Command="{Binding RetryCommand}"
+                        IsVisible="{Binding HasUndelivered}"
+                        AutomationProperties.Name="Send the mark again"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

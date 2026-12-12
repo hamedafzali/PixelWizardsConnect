@@ -48,6 +48,8 @@ public partial class LiveScreenView : UserControl
     public LiveScreenView()
     {
         InitializeComponent();
+        FitInlineTextBox.KeyDown += OnInlineTextKeyDown;
+        ZoomInlineTextBox.KeyDown += OnInlineTextKeyDown;
         DataContextChanged += (_, _) =>
         {
             if (_subscribedVm != null)
@@ -77,6 +79,32 @@ public partial class LiveScreenView : UserControl
     {
         if (e.PropertyName == nameof(AnnotationToolbarViewModel.Route)) UpdateKeyboardActive();
         if (e.PropertyName == nameof(AnnotationToolbarViewModel.Preview)) RedrawOverlays();
+        if (e.PropertyName is nameof(AnnotationToolbarViewModel.IsTextEntry) or nameof(AnnotationToolbarViewModel.TextAnchor))
+            PlaceInlineText();
+    }
+
+    // The text box sits at the anchor the user clicked, on whichever image (fit or zoom) is showing.
+    private void PlaceInlineText()
+    {
+        var vm = VM;
+        if (vm == null || !vm.Annotations.IsTextEntry || vm.Annotations.TextAnchor is not { } a) return;
+        foreach (var (img, panel, box) in new[] { (FitScreenImage, FitInlineText, FitInlineTextBox), (ZoomScreenImage, ZoomInlineText, ZoomInlineTextBox) })
+        {
+            var r = AnnotationOverlay.ImageRect(img);
+            double x = Math.Clamp(r.X + a.X * r.Width, 0, Math.Max(0, img.Bounds.Width - panel.Width));
+            double y = Math.Clamp(r.Y + a.Y * r.Height, 0, Math.Max(0, img.Bounds.Height - 56));
+            panel.Margin = new Thickness(x, y, 0, 0);
+            if (img.IsEffectivelyVisible) Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus());
+        }
+    }
+
+    // Enter sends the text, Esc drops it. Typing never reaches the host: the box has focus, and the route is Draw.
+    private async void OnInlineTextKeyDown(object? sender, KeyEventArgs e)
+    {
+        var vm = VM;
+        if (vm == null) return;
+        if (e.Key == Key.Enter) { e.Handled = true; await vm.Annotations.CommitTextAsync(); }
+        else if (e.Key == Key.Escape) { e.Handled = true; vm.Annotations.CancelText(); }
     }
 
     private void RedrawOverlays()

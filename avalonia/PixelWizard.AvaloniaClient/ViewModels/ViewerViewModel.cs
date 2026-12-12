@@ -178,7 +178,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         RefreshCollaborationAvailability();
     }
 
-    private void NoteFrameDrawn()
+    internal void NoteFrameDrawn()
     {
         _frameSeq++;
         NoteHostTraffic();

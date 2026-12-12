@@ -15,6 +15,27 @@ namespace PixelWizard.AvaloniaClient.ViewModels;
 /// </summary>
 public sealed class AnnotationToolbarViewModel : ReactiveObject
 {
+    /// <summary>One colour button: palette index, the colour, a spoken name and whether it is the current colour.</summary>
+    public sealed class Swatch : ReactiveObject
+    {
+        public Swatch(int index, uint argb, string name)
+        {
+            Index = index; Name = name;
+            Brush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(argb));
+        }
+        public int Index { get; }
+        public string Name { get; }
+        public Avalonia.Media.IBrush Brush { get; }
+        public string AccessibleName => $"Colour {Index + 1}, {Name}, shortcut {Index + 1}";
+        private bool _selected;
+        public bool IsSelected { get => _selected; internal set => this.RaiseAndSetIfChanged(ref _selected, value); }
+    }
+
+    private static readonly string[] ColorNames = { "orange", "cyan", "magenta", "yellow", "lime", "white" };
+
+    public IReadOnlyList<Swatch> Swatches { get; } = Enumerable.Range(0, CollaborationLimits.PaletteSize)
+        .Select(i => new Swatch(i, PixelWizard.AvaloniaClient.Overlay.AnnotationPalette.ColorFor((byte)i), ColorNames[i])).ToArray();
+
     public const string WaitingForApproval = "Waiting for the other person to approve";
     public const string NotSupported = "The other side does not support drawing";
     public const string NotConnected = "Not connected";
@@ -33,6 +54,7 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
         _sink = sink;
         _frame = currentFrame;
         _delay = delay ?? (t => Task.Delay(t));
+        Swatches[0].IsSelected = true;
         SelectToolCommand = ReactiveCommand.Create<AnnotationTool>(SetTool);
         SelectColorCommand = ReactiveCommand.Create<int>(i => SelectColor(i));
         StepWidthDownCommand = ReactiveCommand.Create(() => StepWidth(-1));
@@ -139,6 +161,7 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
     {
         if (index < 0 || index >= CollaborationLimits.PaletteSize || index == _colorIndex) return;
         _colorIndex = index;
+        foreach (var sw in Swatches) sw.IsSelected = sw.Index == index;
         this.RaisePropertyChanged(nameof(ColorIndex));
     }
 
@@ -146,6 +169,7 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
     /// <summary>0 thin, 1 medium, 2 thick.</summary>
     public int WidthIndex => _widthIndex;
     public byte WidthPx => AnnotationWidths.Values[_widthIndex];
+    public string WidthName => _widthIndex switch { 0 => "thin", 1 => "medium", _ => "thick" };
 
     public void StepWidth(int delta)
     {
@@ -154,6 +178,7 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
         _widthIndex = next;
         this.RaisePropertyChanged(nameof(WidthIndex));
         this.RaisePropertyChanged(nameof(WidthPx));
+        this.RaisePropertyChanged(nameof(WidthName));
     }
 
     // ── Routing ───────────────────────────────────────────────────────────────
