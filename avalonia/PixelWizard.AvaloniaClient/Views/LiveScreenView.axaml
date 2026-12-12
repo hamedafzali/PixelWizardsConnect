@@ -198,6 +198,7 @@
                            PointerWheelChanged="OnScreenPointerWheelChanged"
                            PointerEntered="OnScreenPointerEntered"
                            PointerExited="OnScreenPointerExited"/>
+                    <views:AnnotationOverlay x:Name="FitOverlay"/>
                     <!-- Empty state -->
                     <StackPanel IsVisible="{Binding RemoteScreen, Converter={x:Static ObjectConverters.IsNull}}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -216,6 +217,8 @@
                           Background="{StaticResource Brush.Screen.Bg}"
                           HorizontalScrollBarVisibility="Auto"
                           VerticalScrollBarVisibility="Auto">
+                <Grid Width="{Binding ScaledImageWidth}" Height="{Binding ScaledImageHeight}"
+                      HorizontalAlignment="Left" VerticalAlignment="Top">
                 <Image x:Name="ZoomScreenImage" Source="{Binding RemoteScreen}"
                        Stretch="None"
                        Width="{Binding ScaledImageWidth}"
@@ -229,6 +232,8 @@
                        PointerWheelChanged="OnScreenPointerWheelChanged"
                        PointerEntered="OnScreenPointerEntered"
                        PointerExited="OnScreenPointerExited"/>
+                    <views:AnnotationOverlay x:Name="ZoomOverlay"/>
+                </Grid>
             </ScrollViewer>
         </Grid>
         <!-- Side drawers: collapsed by default and capped, so the remote screen wins the space. -->

@@ -53,12 +53,20 @@ public partial class LiveScreenView : UserControl
             if (_subscribedVm != null)
             {
                 _subscribedVm.FrameRendered -= OnFrameRendered;
+                _subscribedVm.AnnotationsRedrawNeeded -= RedrawOverlays;
                 _subscribedVm.Annotations.PropertyChanged -= OnAnnotationsPropertyChanged;
             }
             _subscribedVm = VM;
             if (_subscribedVm != null)
             {
                 _subscribedVm.FrameRendered += OnFrameRendered;
+                _subscribedVm.AnnotationsRedrawNeeded += RedrawOverlays;
+                foreach (var o in new[] { FitOverlay, ZoomOverlay })
+                {
+                    o.Target = o == FitOverlay ? FitScreenImage : ZoomScreenImage;
+                    o.Marks = () => _subscribedVm?.BoardSnapshot ?? Array.Empty<Annotation>();
+                    o.Preview = () => _subscribedVm?.Annotations.Preview;
+                }
                 _subscribedVm.Annotations.PropertyChanged += OnAnnotationsPropertyChanged;
             }
         };
@@ -68,6 +76,13 @@ public partial class LiveScreenView : UserControl
     private void OnAnnotationsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AnnotationToolbarViewModel.Route)) UpdateKeyboardActive();
+        if (e.PropertyName == nameof(AnnotationToolbarViewModel.Preview)) RedrawOverlays();
+    }
+
+    private void RedrawOverlays()
+    {
+        FitOverlay.InvalidateVisual();
+        ZoomOverlay.InvalidateVisual();
     }
 
     private ViewerViewModel? VM => DataContext as ViewerViewModel;
@@ -144,7 +159,7 @@ public partial class LiveScreenView : UserControl
                 && e.GetCurrentPoint(img).Properties.IsLeftButtonPressed)
             {
                 var p = e.GetPosition(img);
-                if (vm.Annotations.BeginGesture(p.X, p.Y, ImageRect(img))) e.Pointer.Capture(img);
+                if (vm.Annotations.BeginGesture(p.X, p.Y, AnnotationOverlay.ImageRect(img))) e.Pointer.Capture(img);
             }
             e.Handled = true;
             return;
@@ -237,16 +252,6 @@ public partial class LiveScreenView : UserControl
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /// <summary>Where the remote image sits inside the Image control (uniform fit), in the control's own coordinates.</summary>
-    private static ScreenRect ImageRect(Image img)
-    {
-        if (img.Source == null || img.Bounds.Width <= 0 || img.Bounds.Height <= 0) return default;
-        double srcW = img.Source.Size.Width, srcH = img.Source.Size.Height;
-        double scale = Math.Min(img.Bounds.Width / srcW, img.Bounds.Height / srcH);
-        double w = srcW * scale, h = srcH * scale;
-        return new ScreenRect((img.Bounds.Width - w) / 2, (img.Bounds.Height - h) / 2, w, h);
-    }
 
     private static (int x, int y) ToRemote(Image? img, Avalonia.Point pos)
     {

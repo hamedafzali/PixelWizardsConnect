@@ -88,7 +88,7 @@ internal sealed class OverlayCanvas : Control
         }
     }
 
-    private static void DrawGeometry(DrawingContext ctx, AnnotationShape shape, List<Point> pts, Pen pen)
+    internal static void DrawGeometry(DrawingContext ctx, AnnotationShape shape, List<Point> pts, Pen pen)
     {
         switch (shape)
         {
@@ -133,7 +133,7 @@ internal sealed class OverlayCanvas : Control
 
     private static readonly Typeface AnnotationFace = new(AnnotationPalette.FontFamily, FontStyle.Normal, FontWeight.SemiBold);
 
-    private static void DrawText(DrawingContext ctx, string text, Point at, Color color, Color halo)
+    internal static void DrawText(DrawingContext ctx, string text, Point at, Color color, Color halo)
     {
         if (text.Length == 0) return;
         // Plain text only: no markup, no links, one fixed face and size.
