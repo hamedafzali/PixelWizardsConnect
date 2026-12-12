@@ -83,15 +83,15 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         ScanNetworkCommand    = ReactiveCommand.Create(ToggleScan);
 
         // Pro Workbench: only commands the session already has (freeze, shared marker). No remote actions are invented.
-        var connected = this.WhenAnyValue(x => x.IsConnected);
-        ToggleFreezeCommand   = ReactiveCommand.CreateFromTask(ToggleFreeze, connected);
-        AddBookmarkCommand    = ReactiveCommand.CreateFromTask(AddBookmark, connected);
+        // Both need the session approved and the host to have advertised the feature.
+        ToggleFreezeCommand   = ReactiveCommand.CreateFromTask(ToggleFreeze, this.WhenAnyValue(x => x.CanFreeze));
+        AddBookmarkCommand    = ReactiveCommand.CreateFromTask(AddBookmark, this.WhenAnyValue(x => x.CanBookmark));
         ToggleErrorsOnlyCommand   = ReactiveCommand.Create(Timeline.ToggleErrorsOnly);
         ToggleTimelineCommand     = ReactiveCommand.Create(Timeline.Toggle);
         ToggleShortcutSheetCommand = ReactiveCommand.Create(() => { ShortcutSheetOpen = !ShortcutSheetOpen; });
         Shortcuts = new ViewerShortcutRouter(
-            () => { if (IsConnected) ToggleFreezeCommand.Execute().Subscribe(_ => { }, _ => { }); },
-            () => { if (IsConnected) AddBookmarkCommand.Execute().Subscribe(_ => { }, _ => { }); },
+            () => { if (CanFreeze) ToggleFreezeCommand.Execute().Subscribe(_ => { }, _ => { }); },
+            () => { if (CanBookmark) AddBookmarkCommand.Execute().Subscribe(_ => { }, _ => { }); },
             Timeline.ToggleErrorsOnly,
             () => ShortcutSheetOpen = !ShortcutSheetOpen,
             HandleDrawingShortcut);
@@ -188,7 +188,17 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     public void RefreshCollaborationAvailability()
     {
         Annotations.SetAvailability(IsConnected, _approved, HostSupports(PeerFeatures.Annotations));
+        bool freeze = IsConnected && _approved && HostSupports(PeerFeatures.FreezeFrame);
+        bool bookmark = IsConnected && _approved && HostSupports(PeerFeatures.Bookmarks);
+        if (freeze != _canFreeze) { _canFreeze = freeze; this.RaisePropertyChanged(nameof(CanFreeze)); }
+        if (bookmark != _canBookmark) { _canBookmark = bookmark; this.RaisePropertyChanged(nameof(CanBookmark)); }
     }
+
+    private bool _canFreeze, _canBookmark;
+    /// <summary>Freeze needs a live, approved session and a host that advertised FreezeFrame.</summary>
+    public bool CanFreeze => _canFreeze;
+    /// <summary>Bookmarks need a live, approved session and a host that advertised Bookmarks.</summary>
+    public bool CanBookmark => _canBookmark;
 
     /// <summary>The read-only timeline and bookmarks pane (this viewer's own timeline).</summary>
     public TimelinePaneViewModel Timeline { get; } = new();
@@ -212,9 +222,34 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     public bool IsFrozen
     {
         get => _isFrozen;
-        private set { this.RaiseAndSetIfChanged(ref _isFrozen, value); this.RaisePropertyChanged(nameof(FreezeLabel)); }
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _isFrozen, value);
+            this.RaisePropertyChanged(nameof(FreezeLabel));
+            this.RaisePropertyChanged(nameof(FreezeAccessibleName));
+        }
     }
-    public string FreezeLabel => IsFrozen ? "Unfreeze" : "Freeze";
+    /// <summary>The freeze button's text: it names what pressing it does, for both sides.</summary>
+    public string FreezeLabel => IsFrozen ? "Resume" : "Freeze for both";
+    public string FreezeAccessibleName => IsFrozen ? "Resume, the shared frame is frozen for both" : "Freeze for both";
+
+    private string _bookmarkLabel = "";
+    /// <summary>Optional text for the next bookmark, at most 80 characters. Empty gives a time stamp.</summary>
+    public string BookmarkLabel
+    {
+        get => _bookmarkLabel;
+        set => this.RaiseAndSetIfChanged(ref _bookmarkLabel, LimitLabel(value));
+    }
+
+    private static string LimitLabel(string? text)
+    {
+        text ??= "";
+        if (CollaborationLimits.CharCount(text) <= CollaborationLimits.MaxLabelChars) return text;
+        var sb = new System.Text.StringBuilder();
+        int n = 0;
+        foreach (var r in text.EnumerateRunes()) { if (n++ >= CollaborationLimits.MaxLabelChars) break; sb.Append(r.ToString()); }
+        return sb.ToString();
+    }
 
     private bool _shortcutSheetOpen;
     public bool ShortcutSheetOpen { get => _shortcutSheetOpen; set => this.RaiseAndSetIfChanged(ref _shortcutSheetOpen, value); }
@@ -222,7 +257,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     private async Task ToggleFreeze()
     {
         if (_session is not { IsConnected: true } s) return;
-        var result = await s.SetFreezeAsync(!s.Freeze.IsFrozen);
+        bool on = !s.Freeze.IsFrozen;
+        var result = await s.SetFreezeAsync(on, on ? CurrentFrame : null);
         if (result != PixelWizard.Core.Collaboration.ApplyResult.Applied)
             _ui.Post(() => _shell.Status = "Freeze isn't available with this host");
     }
@@ -230,7 +266,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     private async Task AddBookmark()
     {
         if (_session is not { IsConnected: true } s) return;
-        var result = await s.AddTimelineMarkerAsync("Bookmark " + DateTime.Now.ToString("HH:mm:ss"));
+        var typed = BookmarkLabel.Trim();
+        var result = await s.AddTimelineMarkerAsync(typed.Length > 0 ? typed : "Bookmark " + DateTime.Now.ToString("HH:mm:ss"));
+        if (result == PixelWizard.Core.Collaboration.ApplyResult.Applied) _ui.Post(() => BookmarkLabel = "");
         if (result != PixelWizard.Core.Collaboration.ApplyResult.Applied)
             _ui.Post(() => _shell.Status = "Bookmarks aren't available with this host");
     }

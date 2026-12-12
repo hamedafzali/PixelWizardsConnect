@@ -65,13 +65,15 @@
                             AutomationProperties.Name="Open remote screen in its own window"/>
 
                     <!-- Pro Workbench: freeze, bookmark, timeline, shortcut sheet. Existing session commands only. -->
-                    <Button Classes="Toolbar" Content="{Binding FreezeLabel}"
+                    <Button x:Name="FreezeButton" Classes="Toolbar" Classes.Active="{Binding IsFrozen}" Content="{Binding FreezeLabel}"
                             Command="{Binding ToggleFreezeCommand}"
-                            ToolTip.Tip="Freeze or unfreeze the shared frame (F)"
-                            AutomationProperties.Name="Freeze or unfreeze the shared frame"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Freeze or resume the shared frame for both sides (F)"
+                            AutomationProperties.Name="{Binding FreezeAccessibleName}"
                             AutomationProperties.AccessKey="F"/>
                     <Button Classes="Toolbar" Content="Bookmark"
                             Command="{Binding AddBookmarkCommand}"
+                            ToolTip.ShowOnDisabled="True"
                             ToolTip.Tip="Add a bookmark to the timeline (B)"
                             AutomationProperties.Name="Add a bookmark to the timeline"
                             AutomationProperties.AccessKey="B"/>
@@ -167,6 +169,16 @@
         <!-- Drawing tools, then the no-frames banner -->
         <StackPanel Grid.Row="1">
         <views:AnnotationToolbarView x:Name="DrawingToolbar" DataContext="{Binding Annotations}"/>
+        <!-- Optional bookmark label, shared with the host's timeline like any bookmark -->
+        <Border Background="{StaticResource Brush.Toolbar.Bg}" Padding="12,0,12,4" IsVisible="{Binding CanBookmark}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Bookmark label" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{StaticResource Brush.Text.OnDarkMuted}"/>
+                <TextBox x:Name="BookmarkLabelBox" Text="{Binding BookmarkLabel, Mode=TwoWay}" MaxLength="80" Width="240" MinHeight="32"
+                         Watermark="Optional, 80 characters at most" FontSize="12"
+                         AutomationProperties.Name="Label for the next bookmark"/>
+            </StackPanel>
+        </Border>
         <!-- Feature 3: No-frames warning banner -->
         <Border IsVisible="{Binding ShowNoFramesBanner}"
                 Background="{StaticResource Brush.Warning.Bg}"

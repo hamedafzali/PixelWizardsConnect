@@ -152,6 +152,13 @@
         <Setter Property="BorderThickness" Value="1"/>
     </Style>
 
+    <!-- Pressed (on) state of a toolbar toggle such as Freeze: a filled, outlined button, not colour alone -->
+    <Style Selector="Button.Toolbar.Active /template/ ContentPresenter">
+        <Setter Property="Background"      Value="#475569"/>
+        <Setter Property="BorderBrush"     Value="#E2E8F0"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+
     <!-- ═══ Button.Card ═════════════════════════════════════════════════════ -->
     <Style Selector="Button.Card">
         <Setter Property="Background"                Value="White"/>
