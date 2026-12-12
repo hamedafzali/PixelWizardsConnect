@@ -105,6 +105,7 @@ public sealed partial class HostSession : IDisposable
         {
             StopQuality();
             StopVideo();
+            DetachCapture();
             _ai.Reset();
             LogInfo(SessionEventKind.Disconnected, "Transport disconnected", SessionEventSource.System);
             Disconnected?.Invoke();
@@ -575,6 +576,7 @@ public sealed partial class HostSession : IDisposable
     {
         StopQuality();
         StopVideo();
+        DetachCapture();
         _ai.Reset();
         _transport.Dispose();
     }

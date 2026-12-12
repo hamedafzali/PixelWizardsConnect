@@ -57,6 +57,10 @@ public enum SessionEventKind
     Recovered,
     /// <summary>Recovery ended without a link (window expired or rejoin rejected); the session ends.</summary>
     RecoveryFailed,
+    /// <summary>Sharing paused because an overlay or badge window could not be excluded yet (fail closed). Fields: the unresolved count only. Informational.</summary>
+    CaptureWithheld,
+    /// <summary>Sharing resumed: every overlay and badge window is excluded again. Informational.</summary>
+    CaptureResumed,
 }
 
 /// <summary>One immutable entry in a session timeline.</summary>
