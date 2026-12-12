@@ -199,8 +199,9 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
             this.RaisePropertyChanged(nameof(ShowSharingLine));
         }
     }
-    /// <summary>The badge's "Screen is being shared" line: hidden while reconnecting, because nothing is shared then.</summary>
-    public bool ShowSharingLine => !_isReconnecting;
+    /// <summary>The badge's "Screen is being shared" line: hidden while reconnecting or while sharing is paused, because the
+    /// pause notice says what is happening instead. The session-active border stays on in both cases.</summary>
+    public bool ShowSharingLine => !_isReconnecting && !_isCaptureWithheld;
 
     // P7.5: informational only. True while the capture withholds frames because an overlay or badge window could not
     // be excluded yet (fail closed). Mirrors HostSession; it never approves, starts, stops or sends anything.
@@ -212,6 +213,7 @@ public sealed class HostViewModel : ReactiveObject, IDisposable
         {
             if (_isCaptureWithheld == value) return;
             this.RaiseAndSetIfChanged(ref _isCaptureWithheld, value);
+            this.RaisePropertyChanged(nameof(ShowSharingLine));
             this.RaisePropertyChanged(nameof(CaptureWithheldText));
         }
     }

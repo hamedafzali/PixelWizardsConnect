@@ -149,10 +149,13 @@ public sealed class HostViewModelCaptureHoldbackTests : IDisposable
         _provider.Capture.Set(1);
         await WaitUntil(() => vm.IsCaptureWithheld, "notice to show");
         Assert.Equal(HostWording.CaptureWithheld, vm.CaptureWithheldText);
+        // The badge shows the pause notice instead of "Screen is being shared", never both.
+        Assert.False(vm.ShowSharingLine);
 
         _provider.Capture.Set(0);
         await WaitUntil(() => !vm.IsCaptureWithheld, "notice to clear");
         Assert.Equal("", vm.CaptureWithheldText);
+        Assert.True(vm.ShowSharingLine);
 
         // Consent is still pending: the notice neither approved the viewer nor started any capture.
         Assert.Equal(1, Volatile.Read(ref asked));
