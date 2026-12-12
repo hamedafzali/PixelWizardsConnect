@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Reactive;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using ReactiveUI;
 using PixelWizard.AvaloniaClient.Services;
+using PixelWizard.Core.Collaboration;
 using PixelWizard.Core.Interfaces;
 using PixelWizard.Core.Models;
 using PixelWizard.Media.H264;
@@ -93,6 +95,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             Timeline.ToggleErrorsOnly,
             () => ShortcutSheetOpen = !ShortcutSheetOpen);
 
+        // Annotation toolbar: draws marks through the session's annotation calls; it has no path to remote input.
+        Annotations = new AnnotationToolbarViewModel(new SessionAnnotationSink(() => _session), () => CurrentFrame);
+
         // The AI copilot panel. Its only door to this computer is the local clipboard write.
         Ai = new CopilotPanelViewModel(_settings, text => _shell.WriteClipboard(text));
 
@@ -107,6 +112,56 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
     public CopilotPanelViewModel Ai { get; }
 
     // ── Pro Workbench: timeline, freeze, bookmark, shortcuts ──────────────────
+
+    /// <summary>The annotation toolbar (tool, colour, width, undo, clear all) and the drawing gesture.</summary>
+    public AnnotationToolbarViewModel Annotations { get; }
+
+    /// <summary>
+    /// Where a pointer event goes. Pointer tool: to the host as remote input. A drawing tool: drawn, never sent.
+    /// The view asks this before it calls any SendMouse*.
+    /// </summary>
+    public PointerRoute PointerRoute => Annotations.Route;
+
+    // The host sends nothing until it approves, so the first thing that arrives (a frame, chat, clipboard, a pong)
+    // is how the viewer knows approval happened. Reset per session.
+    private bool _approved;
+    private PixelWizard.Protocol.HelloMessage? _hostHello;
+    private uint _frameSeq;
+
+    /// <summary>Raised on the UI thread when the shared annotation board changes, so the overlay repaints.</summary>
+    public event Action? AnnotationsRedrawNeeded;
+
+    /// <summary>The marks on the shared board right now (empty with no session). Display only.</summary>
+    public System.Collections.Generic.IReadOnlyList<Annotation> BoardSnapshot =>
+        _session?.Annotations.Snapshot() ?? Array.Empty<Annotation>();
+
+    /// <summary>The viewer's own count of frames drawn this session, used to anchor marks and the freeze. Null before the first frame.</summary>
+    public FrameRef? CurrentFrame => _frameSeq == 0 ? null : new FrameRef(0, FrameRefKind.SequenceNumber, _frameSeq);
+
+    private bool HostSupports(PeerFeatures feature) => HelloMessage.BothSupport(_ourHello, _hostHello, feature);
+
+    /// <summary>True once the host has approved this viewer (something has arrived from it after the handshake).</summary>
+    public bool IsApproved => _approved;
+
+    private void NoteHostTraffic()
+    {
+        if (_approved) return;
+        _approved = true;
+        this.RaisePropertyChanged(nameof(IsApproved));
+        RefreshCollaborationAvailability();
+    }
+
+    private void NoteFrameDrawn()
+    {
+        _frameSeq++;
+        NoteHostTraffic();
+    }
+
+    /// <summary>Re-evaluates what drawing, freeze and bookmarks may do. Call after anything they depend on changes.</summary>
+    public void RefreshCollaborationAvailability()
+    {
+        Annotations.SetAvailability(IsConnected, _approved, HostSupports(PeerFeatures.Annotations));
+    }
 
     /// <summary>The read-only timeline and bookmarks pane (this viewer's own timeline).</summary>
     public TimelinePaneViewModel Timeline { get; } = new();
@@ -192,6 +247,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         {
             this.RaiseAndSetIfChanged(ref _isConnected, value);
             this.RaisePropertyChanged(nameof(ShowConnectPanel));
+            RefreshCollaborationAvailability();
         }
     }
 
@@ -464,10 +520,17 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         // class comment).
         var session = new ViewerSession(transportFactory, _ourHello, sessionSecret);
         _keysDown.Clear();
+        _approved = false; _hostHello = null; _frameSeq = 0;
+        Annotations.Reconcile(Array.Empty<Guid>());
         Ai.Attach(new ViewerSessionAiAdapter(session));
         Timeline.Attach(session.Timeline);
         TimelinePersistence.AttachIfEnabled(_settings, session.Timeline);
         IsFrozen = false;
+        session.AnnotationsChanged += () => _ui.Post(() =>
+        {
+            if (_session == session) Annotations.Reconcile(session.Annotations.Snapshot().Select(a => a.Id));
+            AnnotationsRedrawNeeded?.Invoke();
+        });
         session.FreezeChanged += f => _ui.Post(() => { if (_session == session) IsFrozen = f.IsFrozen; });
         // Display-only link quality from the session (P7.1); never used for a safety decision.
         Quality.Apply(session.LinkQuality);
@@ -550,7 +613,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             _hostPeerRole = hostHello.Role;
             _ui.Post(() =>
             {
+                if (_session == session) _hostHello = hostHello;
                 IsConnected  = true;
+                RefreshCollaborationAvailability();
                 IsConnecting = false;
                 _shell.ShowLiveScreen();
                 _shell.Status = "Connected";
@@ -571,9 +636,9 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             _shell.Status = "Host rejected: invalid session token";
             Disconnect();
         });
-        session.LatencyMeasured += ms => _lastLatencyMs = ms;
-        session.ClipboardReceived += text => _ui.Post(() => _shell.WriteClipboard(text));
-        session.ChatReceived += text => _ui.Post(() => _chat.Receive(isFromHost: true, text));
+        session.LatencyMeasured += ms => { _lastLatencyMs = ms; _ui.Post(() => { if (_session == session) NoteHostTraffic(); }); };
+        session.ClipboardReceived += text => _ui.Post(() => { if (_session == session) NoteHostTraffic(); _shell.WriteClipboard(text); });
+        session.ChatReceived += text => _ui.Post(() => { if (_session == session) NoteHostTraffic(); _chat.Receive(isFromHost: true, text); });
         return session;
     }
 
@@ -641,6 +706,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             dc.DrawImage(_videoBitmap, new Rect(0, 0, f.Width, f.Height));
         RemoteScreen = _canvas;
         _renderedFrames++;
+        NoteFrameDrawn();
         FrameRendered?.Invoke();
     }
 
@@ -662,6 +728,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
         toDispose?.Dispose();
         KeyboardActive = false;
         IsFrozen = false;
+        _approved = false; _hostHello = null; _frameSeq = 0;
+        RefreshCollaborationAvailability();
         _chat.Reset();
         _shell.ShowConnectScreen(onlyFromLive: true);
     }
@@ -713,6 +781,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
             RemoteScreen = _canvas;
             _renderedFrames++;
+            NoteFrameDrawn();
             FrameRendered?.Invoke();
             toDispose?.Dispose();
         });
@@ -735,6 +804,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
             dc.DrawImage(patch, new Rect(dx, dy, dw, dh));
             RemoteScreen = _canvas;
             _renderedFrames++;
+            NoteFrameDrawn();
             FrameRendered?.Invoke();
         });
     }
@@ -756,6 +826,7 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
     public async void SendMouseMove(int rx, int ry)
     {
+        if (Annotations.Route != PointerRoute.Remote) return; // drawing never produces remote input
         if (_session?.IsConnected != true || !_hostPeerRole.AcceptsInput()) return;
         if (Math.Abs(rx - _lastMousePos.x) < 1 && Math.Abs(ry - _lastMousePos.y) < 1) return;
         _lastMousePos = (rx, ry);
@@ -764,24 +835,28 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
     public async void SendMouseClick(int rx, int ry, bool leftButton)
     {
+        if (Annotations.Route != PointerRoute.Remote) return; // drawing never produces remote input
         if (_session?.IsConnected != true || !_hostPeerRole.AcceptsInput()) return;
         await _session.SendMouseClickAsync(rx, ry, leftButton);
     }
 
     public async void SendMouseDown(int rx, int ry, bool leftButton)
     {
+        if (Annotations.Route != PointerRoute.Remote) return; // drawing never produces remote input
         if (_session?.IsConnected != true || !_hostPeerRole.AcceptsInput()) return;
         await _session.SendMouseDownAsync(rx, ry, leftButton);
     }
 
     public async void SendMouseUp(int rx, int ry, bool leftButton)
     {
+        if (Annotations.Route != PointerRoute.Remote) return; // drawing never produces remote input
         if (_session?.IsConnected != true || !_hostPeerRole.AcceptsInput()) return;
         await _session.SendMouseUpAsync(rx, ry, leftButton);
     }
 
     public async void SendMouseWheel(int rx, int ry, int deltaX, int deltaY)
     {
+        if (Annotations.Route != PointerRoute.Remote) return; // drawing never produces remote input
         if (_session?.IsConnected != true || !_hostPeerRole.AcceptsInput()) return;
         if (deltaX == 0 && deltaY == 0) return;
         await _session.SendMouseWheelAsync(rx, ry, deltaX, deltaY);
@@ -794,6 +869,8 @@ public sealed class ViewerViewModel : ReactiveObject, IDisposable
 
     public async void SendKey(int vk, bool isDown)
     {
+        // Keys used by the drawing tools are never forwarded. A release is still sent for a key that was held down.
+        if (isDown && Annotations.Route != PointerRoute.Remote) return;
         if (_session?.IsConnected != true || vk == 0 || !_hostPeerRole.AcceptsInput()) return;
         if (isDown) _keysDown.Add(vk);
         else if (!_keysDown.Remove(vk)) return;

@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using PixelWizard.AvaloniaClient.Input;
+using PixelWizard.Core.Collaboration;
 using PixelWizard.AvaloniaClient.ViewModels;
 using PixelWizard.Protocol;
 
@@ -49,10 +50,24 @@ public partial class LiveScreenView : UserControl
         InitializeComponent();
         DataContextChanged += (_, _) =>
         {
-            if (_subscribedVm != null) _subscribedVm.FrameRendered -= OnFrameRendered;
+            if (_subscribedVm != null)
+            {
+                _subscribedVm.FrameRendered -= OnFrameRendered;
+                _subscribedVm.Annotations.PropertyChanged -= OnAnnotationsPropertyChanged;
+            }
             _subscribedVm = VM;
-            if (_subscribedVm != null) _subscribedVm.FrameRendered += OnFrameRendered;
+            if (_subscribedVm != null)
+            {
+                _subscribedVm.FrameRendered += OnFrameRendered;
+                _subscribedVm.Annotations.PropertyChanged += OnAnnotationsPropertyChanged;
+            }
         };
+    }
+
+    // A tool change decides whether keys go to the host, so the "keyboard captured" state is re-derived.
+    private void OnAnnotationsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AnnotationToolbarViewModel.Route)) UpdateKeyboardActive();
     }
 
     private ViewerViewModel? VM => DataContext as ViewerViewModel;
@@ -122,6 +137,18 @@ public partial class LiveScreenView : UserControl
     {
         var vm = VM;
         if (vm?.IsConnected != true || vm.RemoteScreen == null) return;
+        // The routing decision lives in the view model. A drawing tool draws and never sends remote input.
+        if (vm.PointerRoute != PointerRoute.Remote)
+        {
+            if (vm.PointerRoute == PointerRoute.Draw && sender is Image img
+                && e.GetCurrentPoint(img).Properties.IsLeftButtonPressed)
+            {
+                var p = e.GetPosition(img);
+                if (vm.Annotations.BeginGesture(p.X, p.Y, ImageRect(img))) e.Pointer.Capture(img);
+            }
+            e.Handled = true;
+            return;
+        }
         var (rx, ry) = ToRemote(sender as Image, e.GetPosition((Image?)sender));
         bool left = e.GetCurrentPoint((Image?)sender).Properties.IsLeftButtonPressed;
         vm.SendMouseDown(rx, ry, leftButton: left);
@@ -132,6 +159,17 @@ public partial class LiveScreenView : UserControl
     {
         var vm = VM;
         if (vm?.IsConnected != true || vm.RemoteScreen == null) return;
+        if (vm.PointerRoute != PointerRoute.Remote)
+        {
+            if (sender is Image img && e.InitialPressMouseButton == MouseButton.Left)
+            {
+                var p = e.GetPosition(img);
+                e.Pointer.Capture(null);
+                _ = vm.Annotations.EndGestureAsync(p.X, p.Y);
+            }
+            e.Handled = true;
+            return;
+        }
         var (rx, ry) = ToRemote(sender as Image, e.GetPosition((Image?)sender));
         bool left = e.InitialPressMouseButton == MouseButton.Left;
         vm.SendMouseUp(rx, ry, leftButton: left);
@@ -141,6 +179,15 @@ public partial class LiveScreenView : UserControl
     {
         var vm = VM;
         if (vm?.IsConnected != true || vm.RemoteScreen == null) return;
+        if (vm.PointerRoute != PointerRoute.Remote)
+        {
+            if (vm.PointerRoute == PointerRoute.Draw && sender is Image img)
+            {
+                var p = e.GetPosition(img);
+                vm.Annotations.MoveGesture(p.X, p.Y);
+            }
+            return;
+        }
         var (rx, ry) = ToRemote(sender as Image, e.GetPosition((Image?)sender));
         vm.SendMouseMove(rx, ry);
     }
@@ -151,6 +198,7 @@ public partial class LiveScreenView : UserControl
     {
         var vm = VM;
         if (vm?.IsConnected != true || vm.RemoteScreen == null) return;
+        if (vm.PointerRoute != PointerRoute.Remote) return; // a drawing tool never scrolls the host
         var (rx, ry) = ToRemote(sender as Image, e.GetPosition((Image?)sender));
         vm.SendMouseWheel(rx, ry,
             (int)Math.Round(-e.Delta.X * MouseWheelMessage.NotchDelta),
@@ -184,10 +232,21 @@ public partial class LiveScreenView : UserControl
     private void UpdateKeyboardActive()
     {
         if (VM is { } vm)
-            vm.KeyboardActive = _pointerOverScreen && (_keyboardSource as WindowBase)?.IsActive == true;
+            vm.KeyboardActive = _pointerOverScreen && (_keyboardSource as WindowBase)?.IsActive == true
+                && vm.PointerRoute == PointerRoute.Remote; // with a drawing tool, keys belong to the toolbar, never the host
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>Where the remote image sits inside the Image control (uniform fit), in the control's own coordinates.</summary>
+    private static ScreenRect ImageRect(Image img)
+    {
+        if (img.Source == null || img.Bounds.Width <= 0 || img.Bounds.Height <= 0) return default;
+        double srcW = img.Source.Size.Width, srcH = img.Source.Size.Height;
+        double scale = Math.Min(img.Bounds.Width / srcW, img.Bounds.Height / srcH);
+        double w = srcW * scale, h = srcH * scale;
+        return new ScreenRect((img.Bounds.Width - w) / 2, (img.Bounds.Height - h) / 2, w, h);
+    }
 
     private static (int x, int y) ToRemote(Image? img, Avalonia.Point pos)
     {
