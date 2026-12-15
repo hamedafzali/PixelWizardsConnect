@@ -43,8 +43,10 @@ void main() {
 
   test('no construction path takes a raw type byte outside the codec', () {
     // NetworkMessage(...) with a raw typeValue, or MessageType.fromValue, is the
-    // only way to mint an input type from a number.
-    final raw = RegExp(r'NetworkMessage\s*\(|MessageType\.fromValue|typeValue');
+    // only way to mint an input type from a number. `typeValue:` is the named
+    // argument every construction needs; a bare read of `.typeValue` (such as
+    // the link's send-side guard that refuses input types) builds nothing.
+    final raw = RegExp(r'NetworkMessage\s*\(|MessageType\.fromValue|typeValue\s*:');
     final allowed = {
       'lib/protocol/network_message.dart',
       'lib/protocol/message_type.dart',
