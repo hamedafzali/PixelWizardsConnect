@@ -227,18 +227,21 @@ in the spike report with corresponding caution.
 ## Implementation phases
 
 > Phases after 4 are superseded and extended by [ADR-002](ADR-002-ai-collaboration-and-timeline.md)
-> and [ROADMAP.md](ROADMAP.md). The table below is kept as originally accepted.
+> and [ROADMAP.md](ROADMAP.md), which is the source of truth for phase status. Rows 5-8 below follow the
+> roadmap numbering. No gate or manual check below counts as passed until it has been run and recorded.
 
 | Phase | Work | Exit gate | Est. solo effort |
 |---|---|---|---|
 | **0** | CI on Windows/macOS; golden-file protocol tests; detector fixture tests; cert pinning; trusted-proxy CIDR for `X-Forwarded-For`; document the direct-connect consent model. Then the two spikes. | Green CI on both OSes; both spikes pass | 2–3 wk |
 | **1** | Protocol v2: skip-unknown envelope, `StreamId`/`StreamKind`, `Hello`/capabilities incl. peer role, control plane split from media plane | Unknown message type does not kill a session | 2 wk |
-| **2** | Modularize: `Protocol`/`Core`/`Session`/`Media`/`Transport.*`/`Platform.*`; delete `MainViewModel`; DI; split the 884-line XAML | `MainViewModel` under 300 lines; zero `Dispatcher` references in `Session` | 4–6 wk |
+| **2** | Modularize: `Protocol`/`Core`/`Session`/`Media`/`Transport.*`/`Platform.*`; delete `MainViewModel`; DI; split the 884-line XAML | `MainViewModel` under 300 lines; zero `Dispatcher` references in `Session`. **Done; manual smoke test and consent prompt check pending (not run)** | 4–6 wk |
 | **3** | Go router to persistent WebSocket signaling; SDP/ICE exchange; TURN credential issuance; coturn deployment | Two peers exchange ICE candidates across carriers. **Implemented; exit gate (P3.8) pending**: see [PHASE3-GATE.md](PHASE3-GATE.md) | 2–3 wk |
 | **4** | SIPSorcery `ISessionTransport`; H.264 via `SIPSorceryMedia.FFmpeg`; keep TCP+JPEG for LAN | Session established between two different cellular networks. **Implemented; exit gate (P4.11) pending**: a manual two-machine, two-carrier run defined in [PHASE4-PLAN.md](PHASE4-PLAN.md) (D8), not yet done. H.264 is driven through libavcodec directly (`PixelWizard.Media.H264`), not `SIPSorceryMedia.FFmpeg`'s encoder; see PHASE4-PLAN finding 5 | 4–6 wk |
-| **5** | WebRTC browser expert viewer; annotation layer (vector primitives, `IAnchorResolver`, optional `Pose`, freeze-frame). Ship on desktop screen share first | Expert draws on a live desktop session from a browser | 4 wk |
-| **6** | Flutter mobile: viewer role first, then camera host; store builds | Phone joins a desktop session, then shares its camera | 6–8 wk |
-| **7** | Field polish: bidirectional freeze-frame, laser pointer, torch, zoom, reconnect on network change, poor-network behaviour | Usable on real cellular in a real plant room | 3–4 wk |
+| **4-close** | Run the Phase 2 check, P3.8 and P4.11; router redeploy; FFmpeg release decision; fix fallout; `/signal` Origin allow-list; host TLS handshake timeout; "Trust new certificate" pins the shown fingerprint | **Partly done.** The code items (`/signal` Origin allow-list, host TLS handshake timeout, pinning the shown fingerprint) are implemented; the Phase 2 check, P3.8 and P4.11 are pending (not run), and the router redeploy and FFmpeg release decision are open | n/a |
+| **5** | WebRTC browser expert viewer; annotation layer (vector primitives, `IAnchorResolver`, optional `Pose`, freeze-frame). Ship on desktop screen share first | Expert draws on a live desktop session from a browser. **Implemented, with automated tests and a headless-browser smoke; manual two-machine check pending (not run)** | 4 wk |
+| **6** | Opt-in AI session copilot (ADR-002; was Flutter mobile in this table) | **Implemented (desktop and browser viewer), with automated tests; manual check against a real model endpoint pending (not run)** | n/a |
+| **7** | Role-tailored UX, network and codec adaptation, accessibility, signing/notarization, field polish | **Partly implemented:** adaptive quality, reconnect, role surfaces, opt-in timeline history, macOS capture exclusion. Stage 2-4 manual and device checks pending (not run). Signing/notarization not done | n/a |
+| **8** | Flutter mobile (camera host and viewer), reusing the Phase 5 annotation/timeline protocol unchanged (was Phase 6 in this table) | **Implemented in `mobile/pixelwizard_flutter` and covered by automated tests; no real-device check has been run (pending, not run)** | n/a |
 
 Phase 5 shipping annotations on **desktop screen share first** is deliberate: "draw on my screen"
 is independently valuable, exercises the entire new protocol before mobile exists, and remains
