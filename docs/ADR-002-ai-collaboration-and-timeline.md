@@ -1,6 +1,22 @@
 # ADR-002: Session timeline, collaboration tools and an opt-in AI copilot
 
-- **Status**: Accepted (design). Nothing in this ADR is implemented.
+- **Status**: Accepted. Phases 5 and 6 are **implemented and covered by automated tests**; no manual
+  check has been run. Per `docs/ROADMAP.md`, "implemented" means the code and automated tests
+  exist, not that a gate passed.
+  - Implemented: the append-only per-peer JSON Lines session timeline, which is also the audit log
+    (`PixelWizard.Core/Timeline`); vector annotations against a `FrameRef`, never burned into video,
+    with the host overlay anti-scam rules; freeze-frame, bookmarks and `TimelineMarker` (101); the
+    opt-in AI copilot (messages 110-114) with separate per-session host AI consent, host-side
+    redaction, text-only output, and an architecture test (`AiBoundaryTests`) that keeps the AI layer
+    away from input injection and the clipboard.
+  - The browser viewer (`router-server/viewer`) and the Flutter mobile client
+    (`mobile/pixelwizard_flutter`) reuse these messages. The mobile client never offers AI; its host
+    drops types 110-114.
+  - Not implemented: the `ScreenText` AI scope (it stays on the wire but is never granted) and
+    sending raw pixels or screenshots to a model (see the Phase 6 addendum).
+  - **Pending (not run):** the Phase 5 manual two-machine check; the Phase 6 check against a real
+    model endpoint; the Phase 8 real-device checks; and runbook sessions S1-S4 in
+    [MANUAL-RUNBOOK.md](MANUAL-RUNBOOK.md).
 - **Date**: 2026-12-10
 - **Author**: solo maintainer
 - **Extends**: `docs/ADR-001-architecture.md` (annotation model, consent-first stance)
