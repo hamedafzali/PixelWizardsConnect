@@ -168,7 +168,7 @@ void main() {
     addTearDown(rig.controller.dispose);
     await tester.pumpWidget(PixelWizardApp(
       deps: AppDeps(
-        routerUrl: Uri.parse('wss://router.example.org/ws'),
+        routerUrl: Uri.parse('wss://router.example.org/signal'),
         connector: (_) async => throw StateError('offline'),
         peerFactory: (_) async => rig.peer,
         camera: rig.camera,

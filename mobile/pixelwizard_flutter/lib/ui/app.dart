@@ -152,7 +152,7 @@ class _AppRootState extends State<AppRoot> {
 /// Router address for release builds comes from `--dart-define`; the default is
 /// a documentation-only placeholder so nothing real is baked into the source.
 const String routerUrlFromEnvironment =
-    String.fromEnvironment('PW_ROUTER_URL', defaultValue: 'wss://router.example.org/ws');
+    String.fromEnvironment('PW_ROUTER_URL', defaultValue: 'wss://router.example.org/signal');
 
 @visibleForTesting
 Uri defaultRouterUrl() => Uri.parse(routerUrlFromEnvironment);

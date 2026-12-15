@@ -76,7 +76,7 @@ backgrounding are all unverified.
 cd mobile/pixelwizard_flutter
 flutter pub get
 flutter test
-flutter run --dart-define=PW_ROUTER_URL=wss://router.example.org/ws
+flutter run --dart-define=PW_ROUTER_URL=wss://router.example.org/signal
 ```
 
 ## Quick start
