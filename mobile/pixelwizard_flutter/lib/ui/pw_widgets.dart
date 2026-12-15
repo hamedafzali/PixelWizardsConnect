@@ -103,8 +103,16 @@ class PwButton extends StatelessWidget {
       child: primary
           ? FilledButton(
               autofocus: autofocus, onPressed: onPressed, child: child)
+          // Text and border use the high-contrast tokens (the blue action
+          // colour on a dark surface is under 4.5:1).
           : OutlinedButton(
-              autofocus: autofocus, onPressed: onPressed, child: child),
+              autofocus: autofocus,
+              onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: PwColors.of(context).text,
+                side: BorderSide(color: PwColors.of(context).border, width: 2),
+              ),
+              child: child),
     );
   }
 }
