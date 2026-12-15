@@ -508,3 +508,35 @@ jobs:
       - name: coturn log
         if: always()
         run: docker logs "$TURN_TEST_CONTAINER" 2>&1 | grep -v "turn server id" | tail -80
+
+  # P8: the pure-Dart Flutter core (protocol, signaling, session). Analyzer infos fail the job,
+  # and the generated design tokens must match design/tokens.json.
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile/pixelwizard_flutter
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+
+      - name: Restore packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --fatal-infos
+
+      - name: Test
+        run: flutter test --reporter expanded
+
+      # gen_tokens.dart reads ../../design/tokens.json and rewrites lib/theme/tokens.g.dart.
+      - name: Generated tokens are up to date
+        run: |
+          dart run tool/gen_tokens.dart
+          git diff --exit-code -- lib/theme/tokens.g.dart
