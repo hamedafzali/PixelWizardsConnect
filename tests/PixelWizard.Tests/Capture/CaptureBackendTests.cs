@@ -111,8 +111,10 @@ public unsafe class CaptureBackendTests
     public void Async_ResultArrivingInTime_IsRetainedAndReturned()
     {
         int retained = 0;
-        var outcome = ObjCAsync.Run(Isa, b => Task.Run(() => Fire(b, (IntPtr)7)),
-            p => { retained++; return p; }, TimeSpan.FromSeconds(5), out var result);
+        // A dedicated thread and a generous bound: the thread pool can be starved under a full-suite run.
+        // The timeout path is covered by Async_NeverCompleting_* and Async_LateResultAfterTimeout_*.
+        var outcome = ObjCAsync.Run(Isa, b => new Thread(() => Fire(b, (IntPtr)7)) { IsBackground = true }.Start(),
+            p => { retained++; return p; }, TimeSpan.FromSeconds(30), out var result);
         Assert.Equal(ObjCAsyncOutcome.Ok, outcome);
         Assert.Equal((IntPtr)7, result);
         Assert.Equal(1, retained);
