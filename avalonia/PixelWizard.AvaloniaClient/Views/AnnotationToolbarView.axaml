@@ -25,27 +25,32 @@
             <Setter Property="Background" Value="{StaticResource Brush.Toolbar.Hover}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Text.OnDark}"/>
         </Style>
+        <!-- Focus ring is a separate outer shadow (colour = Brush.Border.FocusOnDark), so the checked border survives focus -->
         <Style Selector="ToggleButton.Tool:focus-visible /template/ ContentPresenter">
-            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Focus}"/>
+            <Setter Property="BoxShadow" Value="0 0 0 2 #93C5FD"/>
+        </Style>
+        <Style Selector="ToggleButton.Tool:checked">
+            <Setter Property="FontWeight" Value="Bold"/>
         </Style>
         <Style Selector="ToggleButton.Tool:disabled /template/ ContentPresenter">
             <Setter Property="Opacity" Value="0.4"/>
         </Style>
-        <Style Selector="Button.Swatch">
+        <Style Selector="ToggleButton.Swatch">
             <Setter Property="MinWidth" Value="32"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Margin" Value="2"/>
         </Style>
-        <Style Selector="Button.Swatch.selected /template/ ContentPresenter">
+        <Style Selector="ToggleButton.Swatch.selected /template/ ContentPresenter">
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Text.OnDark}"/>
         </Style>
-        <Style Selector="Button.Swatch:focus-visible /template/ ContentPresenter">
-            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border.Focus}"/>
+        <Style Selector="ToggleButton.Swatch:focus-visible /template/ ContentPresenter">
+            <Setter Property="BoxShadow" Value="0 0 0 2 #93C5FD"/>
         </Style>
-        <Style Selector="Button.Swatch:disabled /template/ ContentPresenter">
+        <Style Selector="ToggleButton.Swatch:disabled /template/ ContentPresenter">
             <Setter Property="Opacity" Value="0.4"/>
         </Style>
     </UserControl.Styles>
@@ -131,15 +136,21 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:AnnotationToolbarViewModel+Swatch">
-                            <Button Classes="Swatch" Classes.selected="{Binding IsSelected}"
-                                    Command="{Binding $parent[UserControl].((vm:AnnotationToolbarViewModel)DataContext).SelectColorCommand}"
-                                    CommandParameter="{Binding Index}"
+                            <ToggleButton Classes="Swatch" Classes.selected="{Binding IsSelected}"
+                                    IsChecked="{Binding IsChecked, Mode=TwoWay}"
                                     IsEnabled="{Binding $parent[UserControl].((vm:AnnotationToolbarViewModel)DataContext).CanDraw}"
                                     ToolTip.Tip="{Binding AccessibleName}"
                                     AutomationProperties.Name="{Binding AccessibleName}">
-                                <Border Width="20" Height="20" CornerRadius="10" Background="{Binding Brush}"
-                                        BorderBrush="{StaticResource Brush.Toolbar.Bg}" BorderThickness="1"/>
-                            </Button>
+                                <Grid Width="20" Height="20">
+                                    <Border CornerRadius="10" Background="{Binding Brush}"
+                                            BorderBrush="{StaticResource Brush.Toolbar.Bg}" BorderThickness="1"/>
+                                    <!-- Selected cue that is not colour alone: a tick, dark on every palette colour -->
+                                    <TextBlock x:Name="SelectedTick" Text="&#x2713;" FontSize="14" FontWeight="Bold"
+                                               Foreground="{StaticResource Brush.Toolbar.Bg}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               IsVisible="{Binding IsSelected}"/>
+                                </Grid>
+                            </ToggleButton>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

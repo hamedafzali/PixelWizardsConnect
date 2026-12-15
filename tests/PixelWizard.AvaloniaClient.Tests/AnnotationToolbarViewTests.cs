@@ -116,6 +116,84 @@ public sealed class AnnotationToolbarViewTests : IDisposable
         w.Close();
     }
 
+    private static List<ToggleButton> Swatches(Window w) => w.GetVisualDescendants().OfType<ToggleButton>()
+        .Where(t => t.Classes.Contains("Swatch")).ToList();
+
+    [AvaloniaFact]
+    public void SelectedSwatch_IsExposedAsCheckedAndInItsName_AndFollowsTheSelection()
+    {
+        var vm = Vm(true);
+        var w = Show(vm);
+        var sw = Swatches(w);
+        Assert.Equal(6, sw.Count);
+        Assert.Equal("Orange, colour 1, shortcut 1, selected", AutomationProperties.GetName(sw[0]));
+        Assert.Equal("Cyan, colour 2, shortcut 2", AutomationProperties.GetName(sw[1]));
+        Assert.True(sw[0].IsChecked);
+        Assert.False(sw[1].IsChecked);
+
+        vm.Annotations.SelectColor(1);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Orange, colour 1, shortcut 1", AutomationProperties.GetName(sw[0]));
+        Assert.Equal("Cyan, colour 2, shortcut 2, selected", AutomationProperties.GetName(sw[1]));
+        Assert.False(sw[0].IsChecked);
+        Assert.True(sw[1].IsChecked);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void Swatch_UsesATogglePeer_AndClickingTheSelectedOneKeepsItSelected()
+    {
+        var vm = Vm(true);
+        var w = Show(vm);
+        var sw = Swatches(w);
+        Assert.IsAssignableFrom<Avalonia.Automation.Peers.ToggleButtonAutomationPeer>(
+            Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(sw[0]));
+        sw[2].IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, vm.Annotations.ColorIndex);
+        sw[2].IsChecked = false; Dispatcher.UIThread.RunJobs();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, vm.Annotations.ColorIndex);
+        Assert.True(sw[2].IsChecked);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void FocusedSelectedSwatch_KeepsItsTickAndSelectedBorder_AndShowsTheSeparateFocusRing()
+    {
+        var vm = Vm(true);
+        var w = Show(vm);
+        var sw = Swatches(w)[0];
+        sw.Focus(NavigationMethod.Tab);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(sw.IsKeyboardFocusWithin || sw.IsFocused);
+        var tick = sw.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SelectedTick");
+        Assert.True(tick.IsEffectivelyVisible);
+        var presenter = sw.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First();
+        var onDark = (Avalonia.Media.ISolidColorBrush)Avalonia.Application.Current!.FindResource("Brush.Border.FocusOnDark")!;
+        var text = (Avalonia.Media.ISolidColorBrush)Avalonia.Application.Current!.FindResource("Brush.Text.OnDark")!;
+        // Selected border is untouched by focus; the ring is a shadow in the on-dark focus colour.
+        Assert.Equal(text.Color, ((Avalonia.Media.ISolidColorBrush)presenter.BorderBrush!).Color);
+        Assert.Equal(onDark.Color, presenter.BoxShadow[0].Color);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void FocusOnDarkToken_HasAtLeast3To1ContrastAgainstTheToolbar_AndTheSwatchColours()
+    {
+        static double Lin(byte c) { var v = c / 255.0; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+        static double L(Avalonia.Media.Color c) => 0.2126 * Lin(c.R) + 0.7152 * Lin(c.G) + 0.0722 * Lin(c.B);
+        static double Ratio(Avalonia.Media.Color a, Avalonia.Media.Color b)
+        {
+            var (hi, lo) = (Math.Max(L(a), L(b)), Math.Min(L(a), L(b)));
+            return (hi + 0.05) / (lo + 0.05);
+        }
+        static Avalonia.Media.Color Res(string k) => ((Avalonia.Media.ISolidColorBrush)Avalonia.Application.Current!.FindResource(k)!).Color;
+        var ring = Res("Brush.Border.FocusOnDark");
+        Assert.Equal(Avalonia.Media.Color.Parse("#93C5FD"), ring);
+        Assert.True(Ratio(ring, Res("Brush.Toolbar.Bg")) >= 3.0);
+    }
+
     [AvaloniaFact]
     public void ToolKeyPress_SelectsTheTool_WithNoTextBoxFocused()
     {

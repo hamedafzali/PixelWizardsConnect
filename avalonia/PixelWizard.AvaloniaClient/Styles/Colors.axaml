@@ -12,6 +12,8 @@
     <SolidColorBrush x:Key="Brush.Surface.Input"    Color="#F9FAFB"/>
     <SolidColorBrush x:Key="Brush.Border"           Color="#E2E8F0"/>
     <SolidColorBrush x:Key="Brush.Border.Focus"     Color="#2563EB"/>
+    <!-- Focus ring on dark surfaces (toolbar): #93C5FD is 9.9:1 against #0F172A. Keep in step with the BoxShadow literal in AnnotationToolbarView. -->
+    <SolidColorBrush x:Key="Brush.Border.FocusOnDark" Color="#93C5FD"/>
     <SolidColorBrush x:Key="Brush.Text.Primary"     Color="#0F172A"/>
     <SolidColorBrush x:Key="Brush.Text.Secondary"   Color="#374151"/>
     <SolidColorBrush x:Key="Brush.Text.Muted"       Color="#64748B"/>

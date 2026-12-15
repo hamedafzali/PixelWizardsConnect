@@ -18,23 +18,42 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
     /// <summary>One colour button: palette index, the colour, a spoken name and whether it is the current colour.</summary>
     public sealed class Swatch : ReactiveObject
     {
-        public Swatch(int index, uint argb, string name)
+        private readonly Action<int>? _select;
+        public Swatch(int index, uint argb, string name, Action<int>? select = null)
         {
-            Index = index; Name = name;
+            Index = index; Name = name; _select = select;
             Brush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(argb));
         }
         public int Index { get; }
         public string Name { get; }
         public Avalonia.Media.IBrush Brush { get; }
-        public string AccessibleName => $"Colour {Index + 1}, {Name}, shortcut {Index + 1}";
+        /// <summary>"Orange, colour 1, shortcut 1" or the same plus ", selected".</summary>
+        public string AccessibleName =>
+            $"{char.ToUpperInvariant(Name[0])}{Name[1..]}, colour {Index + 1}, shortcut {Index + 1}{(_selected ? ", selected" : "")}";
         private bool _selected;
-        public bool IsSelected { get => _selected; internal set => this.RaiseAndSetIfChanged(ref _selected, value); }
+        public bool IsSelected
+        {
+            get => _selected;
+            internal set
+            {
+                if (_selected == value) return;
+                _selected = value;
+                this.RaisePropertyChanged(nameof(IsSelected));
+                this.RaisePropertyChanged(nameof(IsChecked));
+                this.RaisePropertyChanged(nameof(AccessibleName));
+            }
+        }
+        /// <summary>Two-way state for the toggle button: checking selects the colour, unchecking is ignored (one of a group; the view snaps the control back).</summary>
+        public bool IsChecked
+        {
+            get => _selected;
+            set { if (value) _select?.Invoke(Index); }
+        }
     }
 
     private static readonly string[] ColorNames = { "orange", "cyan", "magenta", "yellow", "lime", "white" };
 
-    public IReadOnlyList<Swatch> Swatches { get; } = Enumerable.Range(0, CollaborationLimits.PaletteSize)
-        .Select(i => new Swatch(i, PixelWizard.AvaloniaClient.Overlay.AnnotationPalette.ColorFor((byte)i), ColorNames[i])).ToArray();
+    public IReadOnlyList<Swatch> Swatches { get; }
 
     public const string WaitingForApproval = "Waiting for the other person to approve";
     public const string NotSupported = "The other side does not support drawing";
@@ -51,6 +70,8 @@ public sealed class AnnotationToolbarViewModel : ReactiveObject
 
     public AnnotationToolbarViewModel(IAnnotationSink sink, Func<FrameRef?> currentFrame, Func<TimeSpan, Task>? delay = null)
     {
+        Swatches = Enumerable.Range(0, CollaborationLimits.PaletteSize)
+            .Select(i => new Swatch(i, PixelWizard.AvaloniaClient.Overlay.AnnotationPalette.ColorFor((byte)i), ColorNames[i], SelectColor)).ToArray();
         _sink = sink;
         _frame = currentFrame;
         _delay = delay ?? (t => Task.Delay(t));
