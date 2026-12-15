@@ -39,18 +39,21 @@ Safety rules that every phase must keep (they are the baseline QA checks):
 | 2 | Modularize | Done; manual smoke test and consent prompt check pending (not run) |
 | 3 | Persistent WebSocket signaling, TURN, coturn | Implemented; exit gate P3.8 pending (not run) |
 | 4 | WebRTC transport, H.264, packaging, HTTP routes retired | Implemented; exit gate P4.11 pending (not run) |
-| 4-close | Run the Phase 2 check, P3.8 and P4.11; router redeploy; FFmpeg release decision; fix fallout; `/signal` Origin allow-list; host TLS handshake timeout; "Trust new certificate" pins the shown fingerprint | Next. Blocks Phase 5 feature work |
-| 5 | Browser expert viewer and collaboration core: session timeline, vector annotations, freeze-frame, bookmarks (desktop screen share first) | Planned |
-| 6 | Opt-in AI session copilot | Planned |
-| 7 | Role-tailored UX (Calm Helper / Pro Workbench), network and codec adaptation, accessibility, signing/notarization, field polish | Planned |
-| 8 | Flutter mobile (viewer first, then camera host), reusing the Phase 5 annotation/timeline protocol unchanged | Planned (was ADR-001 Phase 6) |
+| 4-close | Run the Phase 2 check, P3.8 and P4.11; router redeploy; FFmpeg release decision; fix fallout; `/signal` Origin allow-list; host TLS handshake timeout; "Trust new certificate" pins the shown fingerprint | Partly done. The code items (`/signal` Origin allow-list, host TLS handshake timeout, pinning the shown fingerprint) are implemented; the Phase 2 check, P3.8 and P4.11 are pending (not run), and the router redeploy and FFmpeg release decision are open |
+| 5 | Browser expert viewer and collaboration core: session timeline, vector annotations, freeze-frame, bookmarks (desktop screen share first) | Implemented, with automated tests and a headless-browser smoke; manual two-machine check pending (not run) |
+| 6 | Opt-in AI session copilot | Implemented (desktop and browser viewer), with automated tests; manual check against a real model endpoint pending (not run) |
+| 7 | Role-tailored UX (Calm Helper / Pro Workbench), network and codec adaptation, accessibility, signing/notarization, field polish | Partly implemented: adaptive quality, reconnect, role surfaces, opt-in timeline history, macOS capture exclusion. Stage 2-4 manual and device checks pending (not run). Signing/notarization not done |
+| 8 | Flutter mobile (camera host and viewer), reusing the Phase 5 annotation/timeline protocol unchanged | Implemented in `mobile/pixelwizard_flutter` and covered by automated tests; **no real-device check has been run (pending, not run)**. The flutter_webrtc adapters compile but have never run (was ADR-001 Phase 6) |
 
-Nothing in phases 2, 3 or 4 counts as passed until its manual check or gate has actually been run
+Nothing in phases 2 to 8 counts as passed until its manual check or gate has actually been run
 and recorded. "Implemented" means the code and automated tests exist, not that the gate passed.
+Later phases were built on top of the unrun Phase 2-4 gates; that is a known risk, not a waiver.
 
 ### Phase 4-close
 
-Blocks Phase 5 feature work. In order:
+Originally blocked Phase 5 feature work; Phase 5 to 8 code was written anyway. Steps 7 to 9 are
+implemented (automated tests only). Steps 1 to 3 are manual gates and are **pending (not run)**;
+steps 4 to 6 are open. In order:
 
 1. Run the Phase 2 manual smoke test and consent prompt check.
 2. Run the P3.8 gate ([PHASE3-GATE.md](PHASE3-GATE.md)).
@@ -69,16 +72,26 @@ Open items from earlier phases are tracked in [BACKLOG.md](BACKLOG.md).
 Exit: an expert draws on a live desktop session from a browser, and a bookmark appears on both
 peers' timelines.
 
+Status: implemented and covered by automated tests (browser viewer module tests, a Playwright smoke
+against the real router in CI, host overlay and protocol tests). Not verified manually: a real
+two-machine session (pending, not run). The router serves the viewer at `/viewer/` with a strict CSP.
+
 - Browser expert viewer over WebRTC (ADR-001 Phase 5).
 - Session timeline: append-only, per-peer, local JSON Lines. It replaces the `Debug.WriteLine`-only
   `HandlerError` reporting and is also the audit log (ADR-002 B1).
 - Vector annotations against a `FrameRef`, never burned into video; optional `Pose` on the wire;
   host-side overlay anti-scam rules (ADR-002 B3).
 - Freeze-frame (shared, same `FrameRef` on both peers) and bookmarks.
-- Protocol: Hello `Features` byte and messages 90, 91, 100, 101 ([PROTOCOL.md](PROTOCOL.md)).
+- Protocol: Hello `Features` byte and messages 90, 91, 100, 101 ([PROTOCOL.md](PROTOCOL.md)). 101 (`TimelineMarker`) landed with Phase 6.
 - Calm Helper basics that the Phase 5 UI needs may be pulled forward from Phase 7.
 
 ### Phase 6: opt-in AI session copilot
+
+Status: implemented in the desktop client and the browser viewer (separate host AI consent, host-side
+redaction, `OpenAI`-compatible provider, text-only output, an architecture scan that keeps the AI
+layer away from input and clipboard), with automated tests. Not verified manually against a real
+model endpoint (pending, not run). The browser viewer only calls origins the operator lists in
+`PW_VIEWER_AI_ORIGINS`.
 
 Exit: with host AI consent, a session produces redacted suggestions during the session and a
 redacted summary after it. With consent declined or revoked, nothing is sent to any model and the
@@ -101,10 +114,40 @@ session is otherwise unchanged.
   behaviour.
 - Accessibility, code signing and notarization, field polish.
 
+Status, by stage:
+
+- **Implemented, automated tests:** adaptive quality ladder and link telemetry (P7.1); 30 s
+  rejoin and rebuild after a network change, with fresh host approval every time (P7.2); role
+  surfaces, link indicator, plain failure panels (P7.3); opt-in saved history and a safe Clear
+  (P7.4); macOS ScreenCaptureKit capture that excludes the overlay and badge and withholds frames
+  if exclusion cannot be resolved (P7.5).
+- **Pending (not run):** the Stage 2-4 manual and device checks, including real network-change
+  recovery, a real impaired link, ScreenCaptureKit on a Mac with the permission flow, and
+  screen-reader and contrast checks on the desktop UI.
+- **Not done:** code signing and notarization (see [BACKLOG.md](BACKLOG.md)). Linux has no capture
+  exclusion work in this phase.
+
 ### Phase 8: Flutter mobile
 
-Viewer first, then camera host, reusing the Phase 5 annotation and timeline protocol unchanged.
-World-anchored annotation stays a future, additive change (ADR-001, annotation model).
+Reuses the Phase 5 annotation and timeline protocol unchanged. World-anchored annotation stays a
+future, additive change (ADR-001, annotation model). UI spec: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) 6c.
+
+Implemented in `mobile/pixelwizard_flutter` and covered by automated tests (CI runs
+`flutter analyze --fatal-infos`, `flutter test` and a generated-tokens check):
+
+- Pure-Dart protocol v2 codecs, golden vectors and 16 KiB data-channel chunking with a capped
+  reassembler; `/signal` client with resume and rejoin.
+- Fail-closed consent gate: 60 s timeout, Deny is the default, no "remember".
+- Host and viewer session cores. Field Camera host is **ShareOnly**: camera, torch, zoom, freeze,
+  viewing badge, Stop sharing, pause when backgrounded. The annotation overlay is never put into
+  the stream. The phone accepts no remote input and AI is never offered on mobile.
+- Mobile Expert Viewer: 6-character code, P/A/R/E/T/L tools, 6-colour palette, freeze and a bookmark
+  (`TimelineMarker` 101). It sends no remote input.
+- flutter_webrtc adapters with an H.264 `42e01f` preference.
+
+**Pending (not run), every real-device check:** camera, torch and zoom; H.264 interop with the
+desktop and browser viewers; TURN on cellular; real router pairing; TalkBack and VoiceOver; dynamic
+type; backgrounding. The flutter_webrtc adapters compile but have never been run on iOS or Android.
 
 ## Competitor Notes
 
