@@ -99,7 +99,8 @@ abstract interface class PeerPort {
   Future<DataChannelPort> createChannel(String label);
 
   /// Host: reserves a send-only video slot with NO track in it. Nothing is
-  /// sent until [attachVideo]. Viewer: reserves a receive-only slot.
+  /// sent until [attachVideo]. (The viewer never calls this: its receive slot
+  /// comes from the host's offer.)
   Future<void> addVideoSlot({required bool send});
 
   Future<String> createOffer();
