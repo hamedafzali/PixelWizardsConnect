@@ -19,6 +19,10 @@ ThemeData buildAppTheme(Brightness brightness) {
       dark ? PwColorDark.actionOnPrimary : PwColorLight.actionOnPrimary;
   final danger = dark ? PwColorDark.statusDanger : PwColorLight.statusDanger;
   final border = dark ? PwColorDark.borderStrong : PwColorLight.borderStrong;
+  final borderSubtle =
+      dark ? PwColorDark.borderSubtle : PwColorLight.borderSubtle;
+  final borderFocus = dark ? PwColorDark.borderFocus : PwColorLight.borderFocus;
+  final textMuted = dark ? PwColorDark.textMuted : PwColorLight.textMuted;
 
   final scheme = ColorScheme(
     brightness: brightness,
@@ -72,10 +76,33 @@ ThemeData buildAppTheme(Brightness brightness) {
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
+      // Text uses the primary text token and the border the strong border
+      // token: both meet AA on the surface (4.5:1 text, 3:1 border) in light
+      // and dark, unlike the blue action colour on the dark surface. Disabled
+      // is muted text and a subtle border (inactive controls are exempt).
       style: OutlinedButton.styleFrom(
         minimumSize: minSize,
         shape: shape,
         textStyle: label,
+      ).copyWith(
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.disabled) ? textMuted : text,
+        ),
+        overlayColor: WidgetStateProperty.resolveWith((s) {
+          if (s.contains(WidgetState.pressed)) return text.withAlpha(0x24);
+          if (s.contains(WidgetState.hovered)) return text.withAlpha(0x14);
+          if (s.contains(WidgetState.focused)) return text.withAlpha(0x1F);
+          return null;
+        }),
+        side: WidgetStateProperty.resolveWith((s) {
+          if (s.contains(WidgetState.disabled)) {
+            return BorderSide(color: borderSubtle, width: 2);
+          }
+          if (s.contains(WidgetState.focused)) {
+            return BorderSide(color: borderFocus, width: 3);
+          }
+          return BorderSide(color: border, width: 2);
+        }),
       ),
     ),
     textButtonTheme: TextButtonThemeData(

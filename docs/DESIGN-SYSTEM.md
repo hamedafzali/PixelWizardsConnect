@@ -495,7 +495,7 @@ local preview. Colour and spacing tokens are the Avalonia/browser values
 |  [ Share my camera            ]|  primary (Brush.Primary), min 96 dp
 |    Someone helps you see and   |
 |    point at things.            |
-|  [ Help someone               ]|  outlined, 2 dp Brush.Primary
+|  [ Help someone               ]|  outlined, 2 dp Border.Strong, Text.Primary label
 |    Enter the 6-character code. |
 |  [ About ]                     |
 +--------------------------------+
