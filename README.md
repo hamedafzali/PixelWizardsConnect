@@ -1,6 +1,6 @@
 # PixelWizard Connect
 
-A self-hostable remote desktop tool with a Go relay server, Avalonia cross-platform client, and a clear consent-first design.
+A self-hostable, consent-first remote assistance tool with a Go router and signaling server, an Avalonia desktop client, a browser expert viewer and a Flutter mobile client (in progress).
 
 For product direction, phased plan, and competitor notes see [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -10,19 +10,30 @@ For product direction, phased plan, and competitor notes see [docs/ROADMAP.md](d
 |---|---|
 | **Router server** (Go) | Windows, Linux, macOS, Docker |
 | **Client app** (Avalonia, .NET 9) | Windows, macOS, Linux |
-| **Host mode** (screen capture + input) | Windows (`net9.0-windows`), macOS (CoreGraphics), Linux (Xlib/XTest) |
+| **Host mode** (screen capture + input) | Windows (`net9.0-windows`), macOS (ScreenCaptureKit, with a CoreGraphics fallback), Linux (Xlib/XTest) |
+| **Browser expert viewer** | Served by the router at `/viewer/`; any current desktop browser |
+| **Mobile client** (Flutter) | Android and iOS: Field Camera host and Expert Viewer. Not yet tested on a real device (see [Mobile](#mobile-flutter)) |
+
+H.264 over WebRTC is bundled for macOS arm64 and Windows x64. Linux hosts and viewers use the JPEG
+fallback.
 
 ## Architecture
 
 ```
 src/
-  PixelWizard.Core        — interfaces, protocol messages, session models
-  PixelWizard.Transport   — TcpTransport (TLS)
-  PixelWizard.WindowsHost — Windows screen capture (System.Drawing) + input (SendInput)
-  PixelWizard.LinuxHost   — Linux screen capture (Xlib XGetImage) + input (XTest)
+  PixelWizard.Core        — interfaces, protocol messages, session models, timeline
+  PixelWizard.Protocol    — protocol v2 codecs
+  PixelWizard.Session     — host and viewer sessions, consent gate
+  PixelWizard.Signaling   — `/signal` client
+  PixelWizard.Transport.* — Tcp (TLS, LAN), WebRtc (router-paired), WebSocket
+  PixelWizard.Media(.H264) — JPEG and H.264 media
+  PixelWizard.AI          — opt-in, text-only AI copilot
+  PixelWizard.WindowsHost / MacHost / LinuxHost — screen capture + input per OS
 avalonia/
   PixelWizard.AvaloniaClient — single Avalonia app: host + viewer on all platforms
-router-server/            — Go signaling server (`/signal` WebSocket, TURN credentials)
+router-server/            — Go server: `/signal` WebSocket, TURN credentials, browser viewer at `/viewer/`
+mobile/
+  pixelwizard_flutter     — Flutter app: Field Camera host and Expert Viewer
 ```
 
 ## Features
@@ -30,14 +41,43 @@ router-server/            — Go signaling server (`/signal` WebSocket, TURN cre
 - **Host mode** — capture your screen and accept a viewer connection via direct IP or router code
 - **Viewer mode** — connect to a remote host via direct IP or 6-character connection code
 - **Consent dialog** — host must explicitly allow each incoming connection
-- **Session token** — router-mode connections use a per-session secret; invalid tokens are rejected before consent is shown
+- **Router pairing** — router-mode connections pair on a one-time code over `/signal` and then run over WebRTC; the code is not user authentication (see [Security notes](#security-notes))
+- **Annotations, freeze-frame and bookmarks** — a helper can draw on the shared screen, freeze a frame and drop bookmarks. Annotations are drawn in a separate host overlay and never burned into the video; the host can hide or clear them
+- **Browser expert viewer** — a helper can join from a browser at the router's `/viewer/` page
+- **Session timeline** — an append-only local record of the session, redacted. Saving it to disk is off by default
+- **Opt-in AI copilot** — off by default, separate host consent, redacted context, text suggestions only. AI never sends input or touches the clipboard
+- **Adaptive quality and reconnect** — the host steps quality down on a poor link, and a short network drop is recovered within 30 s. Recovery always asks the host to approve again
 - **Session watchdog** — host auto-disconnects viewers that go silent for 30 s
 - **Auto-reconnect** — host re-listens after a viewer disconnects without needing to restart
 - **Screen delta streaming** — only changed 32×32 pixel tiles are sent each frame
-- **Mouse and keyboard input** — forwarded over the encrypted TCP channel
+- **Mouse and keyboard input** — forwarded to the host over the session channel, only after approval
 - **TLS** — self-signed certificate generated on first run; the viewer pins each host's certificate fingerprint on first connect and refuses any later connection presenting a different one (see [Security notes](#security-notes))
 - **WebSocket viewer** — built-in local WebSocket server lets a browser on the host machine watch the session at http://localhost:9001 (loopback only; other origins are refused)
 - **LAN host discovery** — the viewer's **Scan network** button finds PixelWizard hosts on the local network without typing an IP
+
+## Mobile (Flutter)
+
+`mobile/pixelwizard_flutter` is the Phase 8 client. Status: implemented and covered by automated
+tests (CI runs `flutter analyze --fatal-infos`, `flutter test` and a generated-tokens check). **It has
+not been run on a real iOS or Android device, and the flutter_webrtc adapters have never run**;
+device testing is pending. Camera, torch and zoom, H.264 interop with the desktop and browser
+viewers, TURN on cellular, real router pairing, TalkBack and VoiceOver, dynamic type and
+backgrounding are all unverified.
+
+- **Field Camera host** — shares the camera, not the screen. It is share-only: the phone accepts no
+  remote input, and a helper can only draw annotations on the local preview (never added to the
+  stream). Every connection needs consent: Deny is the default, the prompt times out to Deny after
+  60 s, and there is no "remember". The viewing badge and **Stop sharing** stay visible. AI is never
+  offered on mobile.
+- **Expert Viewer** — joins with a 6-character code, draws annotations, freezes a frame and adds a
+  bookmark. It sends no remote input.
+
+```bash
+cd mobile/pixelwizard_flutter
+flutter pub get
+flutter test
+flutter run --dart-define=PW_ROUTER_URL=wss://router.example.org/ws
+```
 
 ## Quick start
 
