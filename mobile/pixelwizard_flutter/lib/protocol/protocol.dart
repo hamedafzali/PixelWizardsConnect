@@ -3,6 +3,7 @@ library;
 
 export 'annotation_op.dart';
 export 'byte_io.dart';
+export 'chunking.dart';
 export 'collab_wire.dart';
 export 'errors.dart';
 export 'freeze_bookmark.dart';
