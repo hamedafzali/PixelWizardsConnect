@@ -1,23 +1,17 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import 'theme/app_theme.dart';
+import 'signaling/web_socket_adapter.dart';
+import 'ui/app.dart';
+import 'webrtc/flutter_webrtc_ports.dart';
 
 void main() {
-  runApp(const PixelWizardApp());
-}
-
-/// Placeholder shell. Real screens, WebRTC and signalling wiring come later;
-/// this phase only provides the pure-Dart protocol, signalling and session cores.
-class PixelWizardApp extends StatelessWidget {
-  const PixelWizardApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PixelWizard Connect',
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
-      home: const Scaffold(body: Center(child: Text('PixelWizard Connect'))),
-    );
-  }
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(PixelWizardApp(
+    deps: AppDeps(
+      routerUrl: Uri.parse(routerUrlFromEnvironment),
+      connector: connectWebSocket,
+      peerFactory: createFlutterWebRtcPeer,
+      camera: const FlutterCameraSource(),
+    ),
+  ));
 }
