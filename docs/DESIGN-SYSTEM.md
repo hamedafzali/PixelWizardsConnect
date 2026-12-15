@@ -454,6 +454,217 @@ has granted AI consent (§7, AI consent step).
 
 ---
 
+## 6c. Mobile client (Phase 8)
+
+Flutter, iOS and Android. Two flows, chosen on Home. The Hello `Role` is `ShareOnly`
+(PROTOCOL: no input surface). **The phone never accepts remote input and the mobile viewer
+never sends any.** The only thing a helper can put on a phone is annotations, drawn on the
+local preview. Colour and spacing tokens are the Avalonia/browser values
+(`router-server/viewer/tokens.css`), exposed in Dart under the same names.
+
+### 6c.0 Rules for every mobile screen
+
+- **Targets:** every interactive element is at least **56x56 dp**, with at least 8 dp between
+  targets. A smaller glyph still gets a 56 dp hit area, not just padding.
+- **Text:** body and status text is **16 sp minimum** (`font.size.3`), never thinner than w500.
+  Titles are `font.size.5` w700. Codes are `font.size.6` or larger, monospace, w700.
+- **Dynamic type to 200%:** do not clamp `MediaQuery.textScaler` below 2.0. Buttons use `minHeight`,
+  rows wrap, screens scroll. Stop sharing and the badge never clip (6c.4).
+- **Sunlight:** high contrast only. Home is light. Camera and viewer screens are always dark
+  (`Brush.Toolbar.Bg` `#0F172A`, `Brush.Toolbar.Text` `#E2E8F0`). Text over video always sits on a
+  scrim. No grey-on-grey, and no hairline border as the only affordance.
+- **Contrast (WCAG 2.2 AA):** 4.5:1 text, 3:1 icons and boundaries. The badge matches the desktop badge:
+  `Brush.Session.Text` `#FFFFFF` on `Brush.Session.Bg` `#1F1F1F` is **16.1:1**, framed by a 3 dp
+  `Brush.Session.Active` `#EF4444` border and dot (a boundary, 3:1 needed: 4.4:1 on `#1F1F1F`). Text is
+  never set on the red itself (white on it is 3.8:1). Overlay controls use `Brush.Overlay.Scrim` `rgba(15,23,42,0.8)`: `#E2E8F0` text on the scrim
+  over a pure white frame is **9.5:1**, the worst case.
+- **Reduced motion:** when `MediaQuery.disableAnimations` is true (iOS Reduce Motion maps to it) every
+  duration is 0: no fades, slides or animated sheets, and progress indicators are static. **The badge never pulses in any mode.**
+- **Never colour alone:** every state pairs colour with an icon and text.
+- **Announcements:** status changes are polite live regions (`Semantics(liveRegion: true)`, or
+  `SemanticsService.announce` with `Assertiveness.polite`). Assertive is only for the consent sheet
+  appearing. A status change never moves focus.
+- **Safe area:** `SafeArea` on all edges. Portrait is primary. Landscape keeps the hierarchy, with controls on the trailing edge.
+- **Copy:** plain words ("helper", "your camera", "code"). "Session", "peer" and "WebRTC" never appear.
+
+### 6c.1 Home and code entry
+
+```
++--------------------------------+
+|  PixelWizard Connect           |
+|  [ Share my camera            ]|  primary (Brush.Primary), min 96 dp
+|    Someone helps you see and   |
+|    point at things.            |
+|  [ Help someone               ]|  outlined, 2 dp Brush.Primary
+|    Enter the 6-character code. |
+|  [ About ]                     |
++--------------------------------+
+```
+
+- Two full-width cards, each one button. **Share my camera** starts Field Camera Host (Calm Helper).
+  **Help someone** opens code entry (Expert Viewer).
+- Semantics: "Share my camera. Someone helps you see and point at things." and "Help someone.
+  Enter the 6-character code." Focus order: title, Share, Help, About.
+
+```
+|  Enter the code                |
+|  [K][7][3][M][Q][9]            |  6 boxes, 56 dp, font.size.6 mono
+|  [ Paste code ]   [ Join ]     |
+```
+
+- One hidden `TextField` drives six boxes and takes focus on open, with `autocorrect: false`,
+  `enableSuggestions: false`, `textCapitalization: characters`.
+- **Alphabet matches the router** (`router-server/main.go` `codeChars`):
+  `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, length 6, so there is no `0 O 1 I`. Input is upper-cased and
+  spaces and hyphens are stripped. A character outside the alphabet is dropped, never converted,
+  with a polite note: "Codes never contain 0, O, 1 or I."
+- **Paste code** (56 dp) reads the clipboard only on tap, normalises as above, and fills the boxes. If the
+  result is not exactly 6 valid characters nothing is filled and the note reads "That isn't a code.
+  Codes have 6 letters and numbers." Long-press paste in the field behaves the same.
+- **Join** is disabled until 6 valid characters ("Join, dimmed. Enter all 6 characters").
+  Box semantics: "Character 3 of 6, M" or "Character 3 of 6, empty". "6 of 6 entered" is announced once.
+
+### 6c.2 Field Camera Host: waiting
+
+```
+|  Your code                     |
+|  K 7 3 M Q 9                   |  font.size.6+, mono, w700
+|  Tell your helper this code.   |
+|  Waiting for your helper...    |
+|  [ Copy code ]  [ Cancel ]     |
+```
+
+- The code is one semantics node: "Your code is K, 7, 3, M, Q, 9". "Waiting for your helper..." is a polite live region.
+- Expiry: "This code has run out. Get a new one." with **New code**. Cancel returns to Home and releases the
+  camera. Nothing is sent before consent.
+- The camera permission is requested only after **Share my camera**, preceded by one sentence: "PixelWizard
+  needs your camera so your helper can see what you see."
+
+### 6c.3 Consent dialog (mobile)
+
+```
+| +----------------------------+ |
+| | Let your helper see your   | |  modal bottom sheet, radius.lg
+| | camera?                    | |
+| | Not your screen. Only the  | |
+| | camera.                    | |
+| | Your helper can draw on    | |
+| | your screen. They can't    | |
+| | control your phone. Your   | |
+| | phone never accepts taps   | |
+| | or typing from anyone else.| |
+| | Asked at 14:32. Stops in   | |
+| | 60 s if you don't answer.  | |
+| | [ No, don't share        ] | |  default focus, filled
+| | [ Yes, share my camera   ] | |  outlined
+| +----------------------------+ |
+```
+
+- `showModalBottomSheet(isDismissible: false, enableDrag: false)`. Tapping outside does nothing.
+  Android back and iOS swipe-back mean **Deny**.
+- **Deny is the default and the primary safe action:** first in focus order, larger, filled
+  (`Brush.Primary`). Yes is below, outlined, and needs a deliberate tap. No "remember", no
+  "always", no checkbox.
+- **Timeout means deny:** 60 s, with the remaining time as text, refreshed every 5 s. At zero the sheet closes and
+  nothing is shared: "You didn't answer, so nothing was shared." A timeout can never accept.
+- The helper's name is untrusted text: plain text, truncated at 40 characters.
+- All text at `font.size.3` or larger. The sheet is announced assertively on appear. It is a focus-trapped
+  route (`Semantics(scopesRoute: true, namesRoute: true)`), reading order: title, what is shared, what
+  is not, time, No, Yes. Nothing behind it is reachable.
+
+### 6c.4 Field Camera Host: active
+
+```
++--------------------------------+
+|[eye] Your helper is viewing    |  Viewing Badge, Brush.Session.Bg + Active border
+|      your camera [Stop sharing]|  >= 56x56
++--------------------------------+
+|     full-bleed camera preview  |
+|       (helper's marks)         |
+| Helper is drawing [Hide][Clear]|  scrim row
+| [Torch] [1x|2x] [Flip] [Freeze]|  scrim row, 56 dp each
++--------------------------------+
+```
+
+- **Viewing Badge strip:** top of the screen, inside the safe area, full width, `Brush.Session.Bg` fill with a 3 dp
+  `Brush.Session.Active` border and a red dot (as on the desktop badge), `Brush.Session.Text` text, `font.size.3` w700, eye icon plus "Your helper is viewing your camera". It is part of
+  the layout column above the preview, not an overlay, so nothing can cover it. It has no close, collapse or
+  swipe-away, never pulses, and is exempt from any tap-to-hide-controls behaviour.
+- **Stop sharing** sits in the strip: at least 56x56, visible text, `Brush.Toolbar.Bg` fill with white
+  text and a visible border. One tap, no confirmation. At 200% text the strip becomes two
+  rows (message, then a full-width Stop sharing). Neither clips; the preview shrinks instead.
+- Semantics: the strip is a live region labelled "Your helper is viewing your camera"; Stop sharing is a button. Focus
+  order: badge, Stop sharing, drawing actions, camera controls.
+- **Controls** (on `Brush.Overlay.Scrim`, icon plus visible label, toggles expose `toggled`):
+  **Torch** ("Torch on" / "Torch off", hidden if the device has none); **Zoom** (1x / 2x segmented, plus a
+  slider on long press, announced "Zoom 2 times"); **Switch camera** ("Use front camera" / "Use rear
+  camera"); **Freeze for both / Resume** (6b.3, banner "Frozen for both (your helper froze this)"). The host can always Resume.
+- **Annotations:** drawn by a Flutter overlay above the local preview only. They are **never burned into
+  the outgoing video**, which is the camera source and not the widget tree. Marks use the 6b.1 palette with a
+  dark halo and the one fixed text style (6b.2 rule 3). The overlay is `IgnorePointer`. While marks exist, a scrim row
+  shows "Your helper is drawing on your screen" (polite) with **Hide drawings** (becomes "Show drawings") and
+  **Clear drawings**, both 56 dp. Hidden shows "Drawings hidden. Show".
+- **Backgrounded:** on `AppLifecycleState.inactive/paused` the camera stops and nothing is sent. On return a
+  `Brush.Warning` notice with icon and text reads "Sharing is paused. your helper can't see your camera." with
+  **Resume sharing** (56 dp) and **Stop sharing**. Nothing resumes by itself. The badge reads "Sharing paused"
+  meanwhile, never "viewing". The helper sees "Your helper paused sharing". Announced politely.
+
+### 6c.5 Mobile Expert Viewer
+
+Full-screen states, each a polite live region with a 56 dp **Cancel**: *Joining* "Joining with K73MQ9...";
+*Connecting* "Connecting to the camera..."; *Waiting* "Waiting for them to say yes..."; *Denied* "They said
+no. Nothing was shared."; then *Live*.
+
+```
+| Your helper's camera - connected [Leave]|
+|   remote view: fit, pinch-zoom |
+| (Frozen for both        Resume)|
+| Pan Pen Arrow Box Oval Text Laser  (scrolls)
+| ( )( )( )( )( )( )  colours    |
+| [Undo] [Clear all] [Freeze] [Mark]
+```
+
+- **Remote view:** `InteractiveViewer`, fit by default, pinch 1x to 5x, double-tap resets. Pan and zoom change
+  **only your local view**. Annotation points are normalised 0..1 of the frame (PROTOCOL), so they hold at any zoom.
+- **No remote input.** In every tool nothing is forwarded to the host. In **Pan** (the default; "Pointer/Pan")
+  a one-finger drag pans, two fingers zoom. In drawing tools one finger draws and two fingers pan and zoom.
+- **Tools** (single-select toggles, icon plus visible label, 56 dp, `selected` exposed): Pan, **Pen** (P),
+  **Arrow** (A), **Box** (R), **Oval** (E), **Text** (T), **Laser** (L). Letters appear only as tooltips and
+  semantics hints ("Arrow. Shortcut A on a keyboard"). Touch has no keys.
+- **Colours:** six 56 dp swatches, `colorIndex` 0 to 5: `#F97316` orange, `#06B6D4` cyan, `#D946EF` magenta,
+  `#EAB308` yellow, `#84CC16` lime, `#FFFFFF` white (tokens `--ann-0..5`). The selected swatch has a thick
+  `Brush.Toolbar.Text` ring plus a check mark, and "selected" is spoken. Never red.
+- **Text tool:** with Text selected, a tap places the anchor and an inline field opens and takes focus **only after
+  that tap** (never on tool select or screen entry). Max **120 characters**, counter from 100 (`Brush.Warning` at
+  110, input blocked at 120). **Done** commits, **Cancel** discards. One fixed style.
+- **Undo** removes your last mark. **Clear all** asks first, in a sheet that outside taps do not dismiss:
+  "Clear all drawings for both of you?" with **Clear all** and **Keep drawings** (default).
+  **Freeze for both / Resume** is a toggle with a banner (6b.3). **Add bookmark** adds at once, then opens an inline
+  optional label field, **80 characters max** (counter from 70), with **Done** and **Skip**. "Bookmark added" is polite.
+- Disabled, with the reason as text: "Waiting for them to say yes", "Their app can't show drawings". If the host hid
+  marks: "Hidden on their screen."
+- Focus order: status, Leave, remote view, tools, colours, Undo, Clear all, Freeze, Mark. The view is labelled
+  "Your helper's camera, live. Pinch to zoom". For a desktop share the title is "Your helper's screen".
+
+### 6c.6 Failure, reconnecting, ended
+
+Each is a status panel with icon, title, one plain sentence and 56 dp actions, announced politely (assertively
+only when sharing has stopped).
+
+| State | Title and body | Actions |
+|---|---|---|
+| Can't connect | "Couldn't connect. Check your internet and the code, then try again." | **Try again**, **Back** |
+| Bad code | "That code didn't work. It may have run out or been typed wrong. Ask for a new one." | **Enter code again**, **Back** |
+| Reconnecting | "Connection lost. Trying again..." Viewer: "The picture is paused." Host: "Your helper can't see your camera right now." Badge reads "Not sharing right now" | **Stop sharing** (host), **Leave** (viewer) |
+| Reconnected | "Back online." Clears after 3 s | none |
+| Host ended | "Your helper stopped sharing. The session is over." | **Done** |
+| You stopped | "Sharing stopped. Your camera is off. Nobody can see it." | **Done** |
+| Camera blocked | "Camera is off for this app. Turn it on in Settings to share." | **Open Settings**, **Back** |
+
+After 60 s of failed reconnecting the session ends with "Connection lost" and the camera is released.
+
+---
+
 ## 7. Safety-critical UI
 
 These have stricter rules than the rest of the product and change only with deliberate review.
@@ -466,6 +677,7 @@ These have stricter rules than the rest of the product and change only with deli
 - Text at `font.size.3` minimum, plain language, no jargon
 - Never auto-dismiss, never time out into acceptance
 - Never reduce friction here to improve conversion
+- Mobile (§6c.3): a non-dismissible modal sheet, back and swipe-back deny, and a visible 60 s timeout means **deny** (it never accepts). It says "your camera, not your screen" and that the phone never accepts remote input
 
 ### AI consent step (Phase 6, host)
 
@@ -505,6 +717,7 @@ a safety control under P3: friction is the feature.
 - States what is being shared and by whom
 - Annotations, freeze banners and every Phase 5-7 overlay are drawn **below** it and never cover it (§6b.2)
 - Hosts the one-action controls for **Hide drawings** and **Turn off AI assistant** (§6a)
+- Mobile (§6c.4): a top strip in the layout flow (never an overlay), at least 56 dp tall, never pulsing, with a 56x56 **Stop sharing**; it reads "Sharing paused" while the app is backgrounded
 
 ### Certificate mismatch
 - Distinct from "host offline" — opposite user responses
@@ -524,6 +737,7 @@ WCAG 2.2 AA, non-negotiable, EU-relevant for a commercial product.
 - Screen-reader labels on every interactive element
 - Never color alone to convey state — pair with icon or text
 - Respect `prefers-reduced-motion` and OS text-size settings
+- Mobile (§6c.0): 56x56 dp targets, 16 sp minimum text, dynamic type to 200% without clipping, `MediaQuery.disableAnimations` respected, polite live announcements, every control labelled
 
 ---
 
