@@ -20,8 +20,10 @@ Uint8List? _feed(ChunkReassembler r, List<Uint8List> chunks) {
 void main() {
   group('boundaries (chunk layout)', () {
     test('0 bytes: rejected', () {
-      expect(() => chunkMessage(Uint8List(0)),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => chunkMessage(Uint8List(0)),
+        throwsA(isA<ChunkingException>()),
+      );
     });
 
     test('16384 bytes: one chunk, header 0, 16385 bytes long', () {
@@ -83,8 +85,7 @@ void main() {
       expect(outB, b);
     });
 
-    test('sharing ONE reassembler between channels corrupts (why it is per channel)',
-        () {
+    test('sharing ONE reassembler between channels corrupts (why it is per channel)', () {
       final a = _pattern(20000, 1);
       final b = _pattern(20000, 2);
       final ca = chunkMessage(a);
@@ -100,51 +101,65 @@ void main() {
     test('a violation on one channel leaves the other usable', () {
       final control = ChunkReassembler();
       final media = ChunkReassembler();
-      expect(() => control.add(Uint8List.fromList([2, 1])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => control.add(Uint8List.fromList([2, 1])),
+        throwsA(isA<ChunkingException>()),
+      );
       expect(media.add(Uint8List.fromList([chunkLast, 1, 2])), [1, 2]);
     });
   });
 
   group('cap', () {
-    test('default cap: exactly 64 MiB is accepted in flight, one more byte fails',
-        () {
-      // One shared 16384-byte payload chunk; the builder keeps views, so this
-      // does not allocate 64 MiB.
-      final more = Uint8List(16385)..[0] = chunkMore;
-      final r = ChunkReassembler();
-      for (var i = 0; i < 4096; i++) {
-        expect(r.add(more), isNull);
-      }
-      expect(r.pendingBytes, 64 * 1024 * 1024);
-      expect(r.isClosed, isFalse);
-      expect(() => r.add(Uint8List.fromList([chunkMore, 0])),
-          throwsA(isA<ChunkingException>()));
-      expect(r.isClosed, isTrue);
-      expect(r.pendingBytes, 0);
-    });
+    test(
+      'default cap: exactly 64 MiB is accepted in flight, one more byte fails',
+      () {
+        // One shared 16384-byte payload chunk; the builder keeps views, so this
+        // does not allocate 64 MiB.
+        final more = Uint8List(16385)..[0] = chunkMore;
+        final r = ChunkReassembler();
+        for (var i = 0; i < 4096; i++) {
+          expect(r.add(more), isNull);
+        }
+        expect(r.pendingBytes, 64 * 1024 * 1024);
+        expect(r.isClosed, isFalse);
+        expect(
+          () => r.add(Uint8List.fromList([chunkMore, 0])),
+          throwsA(isA<ChunkingException>()),
+        );
+        expect(r.isClosed, isTrue);
+        expect(r.pendingBytes, 0);
+      },
+    );
 
     test('the final chunk can also be the one that exceeds the cap', () {
       final r = ChunkReassembler(maxMessageSize: 10);
       r.add(Uint8List.fromList([chunkMore, ...Uint8List(6)]));
-      expect(() => r.add(Uint8List.fromList([chunkLast, ...Uint8List(5)])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([chunkLast, ...Uint8List(5)])),
+        throwsA(isA<ChunkingException>()),
+      );
     });
 
     test('a single oversized chunk fails immediately without buffering', () {
       final r = ChunkReassembler(maxMessageSize: 4);
-      expect(() => r.add(Uint8List.fromList([chunkLast, 1, 2, 3, 4, 5])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([chunkLast, 1, 2, 3, 4, 5])),
+        throwsA(isA<ChunkingException>()),
+      );
       expect(r.pendingBytes, 0);
     });
 
     test('a closed reassembler refuses everything, even valid chunks', () {
       final r = ChunkReassembler(maxMessageSize: 2);
-      expect(() => r.add(Uint8List.fromList([chunkLast, 1, 2, 3])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([chunkLast, 1, 2, 3])),
+        throwsA(isA<ChunkingException>()),
+      );
       for (var i = 0; i < 3; i++) {
-        expect(() => r.add(Uint8List.fromList([chunkLast, 1])),
-            throwsA(isA<ChunkingException>()));
+        expect(
+          () => r.add(Uint8List.fromList([chunkLast, 1])),
+          throwsA(isA<ChunkingException>()),
+        );
       }
       expect(r.isClosed, isTrue);
     });
@@ -164,8 +179,7 @@ void main() {
       expect(r.pendingBytes, 3);
     });
 
-    test('a stray continuation prefixes the next message (documented risk)',
-        () {
+    test('a stray continuation prefixes the next message (documented risk)', () {
       // The wire has no message ids: a lost "last" chunk splices two messages.
       // The chunker cannot see it; the NetworkMessage layer must.
       final r = ChunkReassembler();
@@ -175,8 +189,10 @@ void main() {
 
     test('a spliced frame is never decoded as the original message', () {
       final good = NetworkMessage(
-              typeValue: 30, timestampTicks: 5, data: Uint8List.fromList([1]))
-          .encode();
+        typeValue: 30,
+        timestampTicks: 5,
+        data: Uint8List.fromList([1]),
+      ).encode();
       final r = ChunkReassembler();
       r.add(Uint8List.fromList([chunkMore, 0xFF])); // stray prefix
       final spliced = r.add(Uint8List.fromList([chunkLast, ...good]))!;
@@ -195,8 +211,10 @@ void main() {
     for (final bad in [2, 3, 0x7F, 0x80, 0xFF]) {
       test('header byte $bad closes the channel', () {
         final r = ChunkReassembler();
-        expect(() => r.add(Uint8List.fromList([bad, 1, 2])),
-            throwsA(isA<ChunkingException>()));
+        expect(
+          () => r.add(Uint8List.fromList([bad, 1, 2])),
+          throwsA(isA<ChunkingException>()),
+        );
         expect(r.isClosed, isTrue);
         expect(r.pendingBytes, 0);
       });
@@ -205,22 +223,28 @@ void main() {
     test('a bad header mid-message drops what was buffered', () {
       final r = ChunkReassembler();
       r.add(Uint8List.fromList([chunkMore, 1, 2, 3]));
-      expect(() => r.add(Uint8List.fromList([9, 4])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([9, 4])),
+        throwsA(isA<ChunkingException>()),
+      );
       expect(r.pendingBytes, 0);
     });
 
     test('lone [0] header with nothing buffered is an empty message', () {
       final r = ChunkReassembler();
-      expect(() => r.add(Uint8List.fromList([chunkLast])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([chunkLast])),
+        throwsA(isA<ChunkingException>()),
+      );
     });
 
     test('lone [1] then lone [0] is still an empty message', () {
       final r = ChunkReassembler();
       r.add(Uint8List.fromList([chunkMore]));
-      expect(() => r.add(Uint8List.fromList([chunkLast])),
-          throwsA(isA<ChunkingException>()));
+      expect(
+        () => r.add(Uint8List.fromList([chunkLast])),
+        throwsA(isA<ChunkingException>()),
+      );
     });
   });
 }
